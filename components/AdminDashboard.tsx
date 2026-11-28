@@ -1,328 +1,283 @@
 "use client";
-import React, { useState } from 'react';
-import { X, Save, Eye, Package, Tag, Trash2, Plus, Lock, Search, Upload } from 'lucide-react';
-import { Product, PromoCode } from '../data/store';
+import React, { useCallback, useEffect, useState } from 'react';
+import { X, Eye, Package, Tag, Trash2, Plus, Lock, Search, ClipboardList, Truck, LogOut } from 'lucide-react';
+import { Product, PromoCode, DeliveryZone } from '../data/store';
+import { supabase, vkey } from '../lib/supabase';
 
 interface AdminProps {
   isOpen: boolean;
   onClose: () => void;
   products: Product[];
-  setProducts: React.Dispatch<React.SetStateAction<Product[]>>;
+  zones: DeliveryZone[];
+  reload: () => Promise<void> | void;
   views: number;
   promoCodes: PromoCode[];
   setPromoCodes: React.Dispatch<React.SetStateAction<PromoCode[]>>;
 }
 
-export default function AdminDashboard({ isOpen, onClose, products, setProducts, views, promoCodes, setPromoCodes }: AdminProps) {
-  // --- ÉTATS SÉCURITÉ & UI ---
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+type Order = { id: number; created_at: string; customer_name: string; phone: string; city: string; items: { title: string; qty: number; color: string; size: string }[]; total: number; status: string };
+type Tab = 'products' | 'orders' | 'delivery' | 'promos';
+
+export default function AdminDashboard({ isOpen, onClose, products, zones, reload, views, promoCodes, setPromoCodes }: AdminProps) {
+  const [authState, setAuthState] = useState<'checking' | 'out' | 'in'>('checking');
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [activeTab, setActiveTab] = useState<'products' | 'promos'>('products');
+  const [authError, setAuthError] = useState("");
+  const [activeTab, setActiveTab] = useState<Tab>('products');
   const [searchTerm, setSearchTerm] = useState("");
-
-  // --- ÉTATS FORMULAIRE AJOUT PRODUIT ---
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [newProduct, setNewProduct] = useState<Partial<Product>>({
-    title: "", price: 0, stock: 10, category: "t-shirt", tag: "NOUVEAU", images: ["/images/placeholder.png"]
-  });
-
-  // --- ÉTATS PROMOS ---
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [msg, setMsg] = useState("");
   const [newCode, setNewCode] = useState("");
   const [newPercent, setNewPercent] = useState(10);
+  const [showAdd, setShowAdd] = useState(false);
+  const [np, setNp] = useState({ title: "", price: 0, category: "t-shirt", tag: "Nouveau", image: "", colors: "", sizes: "S, M, L, XL", qty: 5, desc: "" });
+  const [zoneCity, setZoneCity] = useState("");
+  const [zoneFee, setZoneFee] = useState(0);
+
+  const flash = (t: string) => { setMsg(t); setTimeout(() => setMsg(""), 3000); };
+
+  const checkAdmin = useCallback(async () => {
+    const { data: sess } = await supabase.auth.getSession();
+    if (!sess.session) return setAuthState('out');
+    const { data } = await supabase.rpc('be_is_admin');
+    if (data === true) setAuthState('in'); else { await supabase.auth.signOut(); setAuthState('out'); }
+  }, []);
+
+  useEffect(() => { if (isOpen) checkAdmin(); }, [isOpen, checkAdmin]);
+
+  const loadOrders = useCallback(async () => {
+    const { data } = await supabase.from('be_orders').select('*').order('created_at', { ascending: false }).limit(100);
+    setOrders((data ?? []) as Order[]);
+  }, []);
+  useEffect(() => { if (authState === 'in' && activeTab === 'orders') loadOrders(); }, [authState, activeTab, loadOrders]);
 
   if (!isOpen) return null;
 
-  // 🔒 GESTION CONNEXION
-  const handleLogin = () => {
-    if (password === "admin") { // <--- CHANGE LE MOT DE PASSE ICI SI TU VEUX
-      setIsAuthenticated(true);
-    } else {
-      alert("Mot de passe incorrect !");
-    }
+  const handleLogin = async () => {
+    setAuthError("");
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) return setAuthError("Identifiants incorrects");
+    setPassword("");
+    const { data } = await supabase.rpc('be_is_admin');
+    if (data === true) setAuthState('in');
+    else { await supabase.auth.signOut(); setAuthError("Ce compte n'a pas accès à l'administration"); }
   };
 
-  // 📦 GESTION PRODUITS
-  const handleUpdateProduct = (id: number, field: keyof Product, value: any) => {
-    setProducts(prev => prev.map(p => p.id === id ? { ...p, [field]: value } : p));
+  const logout = async () => { await supabase.auth.signOut(); setAuthState('out'); };
+
+  const run = async (p: PromiseLike<{ error: { message: string } | null }>, ok = "Enregistré ✓") => {
+    const { error } = await p;
+    if (error) flash("Erreur : " + error.message); else { flash(ok); await reload(); }
   };
 
-  const handleDeleteProduct = (id: number) => {
-    if (confirm("Voulez-vous vraiment supprimer ce produit ?")) {
-      setProducts(prev => prev.filter(p => p.id !== id));
-    }
+  const saveProductData = (p: Product, patch: Record<string, unknown>) => {
+    const { id, stock, variantStock, ...rest } = p; void id; void stock; void variantStock;
+    return run(supabase.from('be_products').update({ data: { ...rest, ...patch }, updated_at: new Date().toISOString() }).eq('id', p.id));
   };
 
-  // 📸 GESTION UPLOAD IMAGE LOCAL
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setNewProduct({...newProduct, images: [reader.result as string]});
-      };
-      reader.readAsDataURL(file);
-    }
+  const setQty = (p: Product, color: string, size: string, qty: number) =>
+    run(supabase.from('be_stock').upsert({ product_id: p.id, color, size, qty: Math.max(0, qty) }), "Stock mis à jour ✓");
+
+  const deleteProduct = async (p: Product) => {
+    if (confirm(`Supprimer définitivement « ${p.title} » ?`)) await run(supabase.from('be_products').delete().eq('id', p.id), "Supprimé");
   };
 
-  const handleAddProduct = () => {
-    if (!newProduct.title || !newProduct.price) return alert("Remplissez au moins le nom et le prix");
-    
-    // CORRECTION ICI : On retire 'description' et on utilise 'as Product' pour satisfaire TypeScript
-    const productToAdd = {
-      id: Date.now(),
-      title: newProduct.title,
-      price: Number(newProduct.price),
-      stock: Number(newProduct.stock),
-      category: newProduct.category ?? 't-shirt',
-      tag: newProduct.tag || "NOUVEAU",
-      images: newProduct.images && newProduct.images[0] !== "/images/placeholder.png" 
-              ? newProduct.images 
-              : ["/images/pull-blanc.jpg"],
-      sizes: ["S", "M", "L", "XL"],
-      colors: ["Standard"]
-    } as unknown as Product;
-
-    setProducts(prev => [productToAdd, ...prev]);
-    setShowAddForm(false);
-    setNewProduct({ title: "", price: 0, stock: 10, category: "t-shirt", tag: "NOUVEAU", images: ["/images/placeholder.png"] });
+  const addProduct = async () => {
+    const colors = np.colors.split(',').map(s => s.trim()).filter(Boolean);
+    const sizes = np.sizes.split(',').map(s => s.trim()).filter(Boolean);
+    if (!np.title || !np.price || !np.image || !colors.length || !sizes.length) return flash("Nom, prix, photo, couleurs et tailles requis");
+    const id = Math.max(0, ...products.map(p => p.id)) + 1;
+    const data = { title: np.title, price: Number(np.price), tag: np.tag, desc: np.desc, category: np.category, images: [np.image], sizes, colors, colorImages: null };
+    const r1 = await supabase.from('be_products').insert({ id, sort: id, data });
+    if (r1.error) return flash("Erreur : " + r1.error.message);
+    const rows = colors.flatMap(c => sizes.map(s => ({ product_id: id, color: c, size: s, qty: Number(np.qty) })));
+    await run(supabase.from('be_stock').insert(rows), "Produit ajouté ✓");
+    setShowAdd(false);
+    setNp({ ...np, title: "", price: 0, image: "", colors: "", desc: "" });
   };
 
-  // 🏷️ GESTION PROMOS
+  const setStatus = async (id: number, status: string) => {
+    const { error } = await supabase.from('be_orders').update({ status }).eq('id', id);
+    if (error) flash("Erreur : " + error.message); else loadOrders();
+  };
+
+  const addZone = () => zoneCity && run(supabase.from('be_delivery_zones').upsert({ city: zoneCity.trim(), fee: Number(zoneFee), sort: zones.length }), "Ville enregistrée ✓").then(() => setZoneCity(""));
+
   const handleAddPromo = () => {
     if (!newCode) return;
     const code = newCode.toUpperCase().trim();
     if (promoCodes.find(p => p.code === code)) return alert("Ce code existe déjà !");
     setPromoCodes(prev => [...prev, { code, percent: Number(newPercent) }]);
-    setNewCode("");
-    setNewPercent(10);
+    setNewCode(""); setNewPercent(10);
   };
 
-  const handleDeletePromo = (code: string) => {
-    setPromoCodes(prev => prev.filter(p => p.code !== code));
-  };
-
-  // --- ÉCRAN DE CONNEXION ---
-  if (!isAuthenticated) {
+  // --- CONNEXION ---
+  if (authState !== 'in') {
     return (
       <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4">
         <div className="bg-white p-8 rounded-2xl w-full max-w-sm text-center shadow-2xl">
-          <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
-            <Lock size={32} className="text-[#0A1128]" />
-          </div>
+          <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6"><Lock size={32} className="text-[#0A1128]" /></div>
           <h2 className="text-2xl font-black text-[#0A1128] mb-2">ACCÈS RESTREINT</h2>
-          <p className="text-gray-400 text-sm mb-6">Veuillez vous identifier pour gérer la boutique.</p>
-          <input 
-            type="password" 
-            placeholder="Mot de passe" 
-            className="w-full border-2 border-gray-200 rounded-xl p-3 mb-4 font-bold text-center focus:border-[#0A1128] outline-none"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
-          />
-          <button onClick={handleLogin} className="w-full bg-[#0A1128] text-white py-3 rounded-xl font-bold hover:bg-blue-900 transition">
-            ENTRER
-          </button>
+          <p className="text-gray-400 text-sm mb-6">Connexion réservée à l'administrateur de la boutique.</p>
+          {authState === 'checking' ? <p className="text-gray-400 animate-pulse">Vérification…</p> : (
+            <>
+              <input type="email" placeholder="Email" autoComplete="username" className="w-full border-2 border-gray-200 rounded-xl p-3 mb-3 font-bold focus:border-[#0A1128] outline-none" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <input type="password" placeholder="Mot de passe" autoComplete="current-password" className="w-full border-2 border-gray-200 rounded-xl p-3 mb-3 font-bold focus:border-[#0A1128] outline-none" value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleLogin()} />
+              {authError && <p className="text-sm text-red-600 font-bold mb-3">{authError}</p>}
+              <button onClick={handleLogin} className="w-full bg-[#0A1128] text-white py-3 rounded-xl font-bold hover:bg-blue-900 transition">ENTRER</button>
+            </>
+          )}
           <button onClick={onClose} className="mt-4 text-xs text-gray-400 hover:text-black underline">Retour au site</button>
         </div>
       </div>
     );
   }
 
-  // --- DASHBOARD COMPLET ---
+  const tabBtn = (t: Tab, icon: React.ReactNode, label: string) => (
+    <button onClick={() => setActiveTab(t)} className={`flex-1 p-3 md:p-4 text-xs md:text-base font-bold flex items-center justify-center gap-2 border-b-4 transition ${activeTab === t ? 'border-[#0A1128] text-[#0A1128] bg-white' : 'border-transparent text-gray-400 hover:bg-gray-100'}`}>{icon}{label}</button>
+  );
+  const inp = "p-2 rounded border w-full";
+
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="bg-white w-full max-w-5xl rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200">
-        
-        {/* HEADER */}
-        <div className="bg-[#0A1128] text-white p-6 flex justify-between items-center shrink-0">
+      <div className="bg-white w-full max-w-5xl rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+        <div className="bg-[#0A1128] text-white p-5 flex justify-between items-center shrink-0">
           <div className="flex items-center gap-4">
-            <h2 className="text-2xl font-black tracking-tight">ADMIN PANEL</h2>
-            <div className="flex gap-2 text-xs font-bold bg-white/10 px-3 py-1 rounded-full items-center">
-               <Eye size={14} /> {views} Vues
-            </div>
+            <h2 className="text-xl md:text-2xl font-black tracking-tight">ADMIN</h2>
+            <div className="hidden sm:flex gap-2 text-xs font-bold bg-white/10 px-3 py-1 rounded-full items-center"><Eye size={14} /> {views} Vues</div>
+            {msg && <span className="text-xs font-bold bg-green-500/20 text-green-200 px-3 py-1 rounded-full">{msg}</span>}
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-white/20 rounded-full transition"><X /></button>
+          <div className="flex gap-2">
+            <button onClick={logout} title="Se déconnecter" className="p-2 hover:bg-white/20 rounded-full transition"><LogOut size={20} /></button>
+            <button onClick={onClose} className="p-2 hover:bg-white/20 rounded-full transition"><X /></button>
+          </div>
         </div>
 
-        {/* TABS */}
         <div className="flex border-b bg-gray-50">
-          <button onClick={() => setActiveTab('products')} className={`flex-1 p-4 font-bold flex items-center justify-center gap-2 border-b-4 transition ${activeTab === 'products' ? 'border-[#0A1128] text-[#0A1128] bg-white' : 'border-transparent text-gray-400 hover:bg-gray-100'}`}>
-            <Package size={18} /> PRODUITS ({products.length})
-          </button>
-          <button onClick={() => setActiveTab('promos')} className={`flex-1 p-4 font-bold flex items-center justify-center gap-2 border-b-4 transition ${activeTab === 'promos' ? 'border-[#0A1128] text-[#0A1128] bg-white' : 'border-transparent text-gray-400 hover:bg-gray-100'}`}>
-            <Tag size={18} /> CODES PROMO ({promoCodes.length})
-          </button>
+          {tabBtn('products', <Package size={16} />, 'Produits')}
+          {tabBtn('orders', <ClipboardList size={16} />, 'Commandes')}
+          {tabBtn('delivery', <Truck size={16} />, 'Livraison')}
+          {tabBtn('promos', <Tag size={16} />, 'Promos')}
         </div>
 
-        {/* CONTENU SCROLLABLE */}
-        <div className="overflow-y-auto p-6 flex-grow bg-gray-50/50">
-          
-          {/* --- ONGLET PRODUITS --- */}
+        <div className="overflow-y-auto p-4 md:p-6 flex-grow bg-gray-50/50 space-y-4">
           {activeTab === 'products' && (
-            <div className="space-y-6">
-              
-              {/* BARRE D'OUTILS */}
-              <div className="flex flex-col md:flex-row gap-4 justify-between items-center sticky top-0 bg-gray-50/95 backdrop-blur p-2 z-10">
-                <div className="relative w-full md:w-auto">
+            <>
+              <div className="flex gap-3 justify-between">
+                <div className="relative flex-1 max-w-xs">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
-                  <input 
-                    type="text" 
-                    placeholder="Rechercher un produit..." 
-                    className="pl-10 pr-4 py-2 rounded-lg border border-gray-200 w-full md:w-64 focus:outline-none focus:border-blue-600"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                  />
+                  <input type="text" placeholder="Rechercher…" className="pl-10 pr-4 py-2 rounded-lg border border-gray-200 w-full focus:outline-none focus:border-blue-600" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
                 </div>
-                <button onClick={() => setShowAddForm(!showAddForm)} className="bg-[#0A1128] text-white px-4 py-2 rounded-lg font-bold flex items-center gap-2 hover:bg-blue-900 transition">
-                  <Plus size={18} /> {showAddForm ? 'Annuler' : 'Ajouter Produit'}
-                </button>
+                <button onClick={() => setShowAdd(!showAdd)} className="bg-[#0A1128] text-white px-4 py-2 rounded-lg font-bold flex items-center gap-2 hover:bg-blue-900 transition"><Plus size={18} /> {showAdd ? 'Annuler' : 'Ajouter'}</button>
               </div>
 
-              {/* FORMULAIRE D'AJOUT CORRIGÉ */}
-              {showAddForm && (
-                <div className="bg-blue-50 border border-blue-100 p-6 rounded-xl animate-in slide-in-from-top-4">
-                  <h3 className="font-bold text-blue-900 mb-4">Nouveau Produit</h3>
-                  
-                  {/* Ligne 1: Infos basiques */}
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-                    <input type="text" placeholder="Nom du produit" className="p-2 rounded border" value={newProduct.title} onChange={e => setNewProduct({...newProduct, title: e.target.value})} />
-                    <input type="number" placeholder="Prix (FCFA)" className="p-2 rounded border" value={newProduct.price || ''} onChange={e => setNewProduct({...newProduct, price: Number(e.target.value)})} />
-                    <input type="number" placeholder="Stock" className="p-2 rounded border" value={newProduct.stock} onChange={e => setNewProduct({...newProduct, stock: Number(e.target.value)})} />
-                    <select className="p-2 rounded border font-bold" value={newProduct.category} onChange={e => setNewProduct({...newProduct, category: e.target.value as any})}>
-                      <option value="t-shirt">T-Shirt</option>
-                      <option value="hoodie">Hoodie</option>
-                      <option value="polo">Polo</option>
-                      <option value="jogging">Jogging</option>
-                      <option value="accessoire">Accessoire / Casquette</option>
+              {showAdd && (
+                <div className="bg-blue-50 border border-blue-100 p-4 rounded-xl space-y-3">
+                  <h3 className="font-bold text-blue-900">Nouveau produit</h3>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <input className={inp} placeholder="Nom" value={np.title} onChange={e => setNp({ ...np, title: e.target.value })} />
+                    <input className={inp} type="number" placeholder="Prix FCFA" value={np.price || ''} onChange={e => setNp({ ...np, price: Number(e.target.value) })} />
+                    <select className={inp} value={np.category} onChange={e => setNp({ ...np, category: e.target.value })}>
+                      <option value="t-shirt">T-Shirt</option><option value="hoodie">Hoodie</option><option value="polo">Polo</option><option value="jogging">Jogging / Ensemble</option><option value="accessoire">Accessoire</option>
                     </select>
+                    <input className={inp} placeholder="Étiquette (Nouveau…)" value={np.tag} onChange={e => setNp({ ...np, tag: e.target.value })} />
+                    <input className={`${inp} col-span-2`} placeholder="Photo, ex: /images/mon-article.jpg" value={np.image} onChange={e => setNp({ ...np, image: e.target.value })} />
+                    <input className={`${inp} col-span-2`} placeholder="Couleurs : Noir, Blanc" value={np.colors} onChange={e => setNp({ ...np, colors: e.target.value })} />
+                    <input className={`${inp} col-span-2`} placeholder="Tailles : S, M, L, XL" value={np.sizes} onChange={e => setNp({ ...np, sizes: e.target.value })} />
+                    <input className={inp} type="number" placeholder="Stock / variante" value={np.qty} onChange={e => setNp({ ...np, qty: Number(e.target.value) })} />
+                    <input className={`${inp} col-span-2 md:col-span-4`} placeholder="Description" value={np.desc} onChange={e => setNp({ ...np, desc: e.target.value })} />
                   </div>
-
-                  {/* Ligne 2: Image Upload */}
-                  <div className="mb-4 bg-white p-4 rounded-lg border border-gray-200">
-                     <label className="block text-sm font-bold text-gray-600 mb-2 flex items-center gap-2">
-                       <Upload size={16} /> Photo du produit
-                     </label>
-                     <div className="flex items-center gap-4">
-                       <input 
-                         type="file" 
-                         accept="image/*" 
-                         onChange={handleImageUpload} 
-                         className="p-2 rounded border w-full md:w-2/3 text-sm cursor-pointer file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" 
-                       />
-                       {newProduct.images && newProduct.images[0] !== "/images/placeholder.png" && (
-                          <div className="w-16 h-16 rounded-lg overflow-hidden border-2 border-blue-200 shrink-0">
-                            <img src={newProduct.images[0]} alt="preview" className="w-full h-full object-cover" />
-                          </div>
-                       )}
-                     </div>
-                  </div>
-
-                  <button onClick={handleAddProduct} className="bg-blue-600 text-white px-6 py-3 rounded-lg font-bold w-full hover:bg-blue-700 transition">
-                    CONFIRMER L'AJOUT DU PRODUIT
-                  </button>
+                  <p className="text-xs text-gray-500">La photo doit d'abord être ajoutée au dossier public/images du site (demande-le moi et je m'en occupe).</p>
+                  <button onClick={addProduct} className="bg-blue-600 text-white px-6 py-3 rounded-lg font-bold w-full hover:bg-blue-700 transition">CONFIRMER L'AJOUT</button>
                 </div>
               )}
 
-              {/* LISTE DES PRODUITS */}
-              <div className="space-y-3">
-                {products.filter(p => p.title.toLowerCase().includes(searchTerm.toLowerCase())).map(product => (
-                  <div key={product.id} className={`bg-white p-4 rounded-xl flex flex-col md:flex-row items-center gap-4 shadow-sm border transition ${product.stock === 0 ? 'border-red-200 bg-red-50' : 'border-gray-100'}`}>
-                     
-                     {/* Image & Nom */}
-                     <div className="flex items-center gap-4 flex-1 w-full">
-                        <div className="w-12 h-12 bg-gray-100 rounded-lg overflow-hidden shrink-0 border border-gray-200">
-                           <img src={product.images[0]} alt="" className="object-cover w-full h-full"/>
-                        </div>
-                        <div className="flex-1">
-                           <input 
-                             type="text" 
-                             className="font-bold text-[#0A1128] bg-transparent border-b border-transparent hover:border-gray-300 focus:border-blue-500 outline-none w-full"
-                             value={product.title}
-                             onChange={(e) => handleUpdateProduct(product.id, 'title', e.target.value)}
-                           />
-                           <div className="flex items-center gap-2 mt-1">
-                             <input 
-                                type="number" 
-                                className="text-xs text-gray-500 bg-transparent w-20 border-b border-transparent hover:border-gray-300 outline-none"
-                                value={product.price}
-                                onChange={(e) => handleUpdateProduct(product.id, 'price', Number(e.target.value))}
-                             />
-                             <span className="text-xs text-gray-400">FCFA</span>
-                           </div>
-                        </div>
-                     </div>
-
-                     {/* Stock & Actions */}
-                     <div className="flex items-center gap-6 justify-between w-full md:w-auto">
-                        <div className="flex items-center gap-2 bg-gray-50 px-3 py-1 rounded-lg">
-                           <span className={`text-xs font-bold uppercase ${product.stock === 0 ? 'text-red-500' : 'text-gray-400'}`}>
-                             {product.stock === 0 ? 'RUPTURE' : 'STOCK:'}
-                           </span>
-                           <input 
-                              type="number" 
-                              className={`w-12 bg-transparent font-bold text-center outline-none ${product.stock === 0 ? 'text-red-600' : 'text-[#0A1128]'}`}
-                              value={product.stock}
-                              onChange={(e) => handleUpdateProduct(product.id, 'stock', Number(e.target.value))}
-                           />
-                        </div>
-                        <button onClick={() => handleDeleteProduct(product.id)} className="text-gray-300 hover:text-red-500 hover:bg-red-50 p-2 rounded-lg transition" title="Supprimer">
-                          <Trash2 size={20} />
-                        </button>
-                     </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* --- ONGLET PROMOS --- */}
-          {activeTab === 'promos' && (
-            <div className="space-y-6">
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-                <h3 className="font-bold text-lg mb-4 flex items-center gap-2"><Plus size={20} className="text-blue-600"/> Créer un code promo</h3>
-                <div className="flex gap-4">
-                  <input 
-                    type="text" 
-                    placeholder="Code (ex: VIP2026)" 
-                    className="flex-1 border-2 border-gray-200 rounded-lg p-3 font-bold uppercase focus:border-blue-600 outline-none"
-                    value={newCode}
-                    onChange={(e) => setNewCode(e.target.value)}
-                  />
-                  <div className="flex items-center gap-2 bg-gray-100 rounded-lg px-4">
-                     <span className="font-bold text-gray-500">-</span>
-                     <input type="number" className="w-12 bg-transparent font-bold outline-none text-center" value={newPercent} onChange={(e) => setNewPercent(Number(e.target.value))} />
-                     <span className="font-bold text-gray-500">%</span>
-                  </div>
-                  <button onClick={handleAddPromo} className="bg-[#0A1128] text-white px-6 rounded-lg font-bold hover:bg-blue-900 transition">AJOUTER</button>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <h3 className="font-bold text-gray-400 text-sm uppercase ml-1">Codes actifs ({promoCodes.length})</h3>
-                {promoCodes.map((promo, idx) => (
-                  <div key={idx} className="bg-white p-4 rounded-xl flex justify-between items-center shadow-sm border border-gray-100">
-                    <div className="flex items-center gap-4">
-                      <div className="bg-blue-100 text-blue-800 p-2 rounded-lg"><Tag size={20}/></div>
-                      <div>
-                        <span className="block font-black text-lg">{promo.code}</span>
-                        <span className="text-sm text-green-600 font-bold">-{promo.percent}%</span>
+              {products.filter(p => p.title.toLowerCase().includes(searchTerm.toLowerCase())).map(p => (
+                <div key={p.id} className={`bg-white rounded-xl shadow-sm border ${p.stock === 0 ? 'border-red-200' : 'border-gray-100'}`}>
+                  <div className="p-3 flex items-center gap-3">
+                    <img src={p.images[0]} alt="" className="w-12 h-12 rounded-lg object-cover border" />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-bold truncate">{p.title}</p>
+                      <div className="flex items-center gap-1 text-xs text-gray-500">
+                        <input type="number" defaultValue={p.price} onBlur={(e) => Number(e.target.value) !== p.price && saveProductData(p, { price: Number(e.target.value) })} className="w-20 border-b border-gray-200 bg-transparent outline-none" /> FCFA · stock total {p.stock}
                       </div>
                     </div>
-                    <button onClick={() => handleDeletePromo(promo.code)} className="text-gray-300 hover:text-red-500 hover:bg-red-50 p-2 rounded-full transition">
-                      <Trash2 size={20} />
-                    </button>
+                    <button onClick={() => setOpenId(openId === p.id ? null : p.id)} className="text-xs font-bold text-blue-600 hover:underline">{openId === p.id ? 'Fermer' : 'Stock'}</button>
+                    <button onClick={() => deleteProduct(p)} className="text-gray-300 hover:text-red-500 p-2" title="Supprimer"><Trash2 size={18} /></button>
                   </div>
-                ))}
-              </div>
+                  {openId === p.id && (
+                    <div className="border-t p-3 overflow-x-auto">
+                      <table className="text-sm w-full">
+                        <thead><tr><th className="text-left text-xs text-gray-400 uppercase pb-1">Couleur</th>{p.sizes.map(s => <th key={s} className="text-xs text-gray-400 uppercase pb-1">{s}</th>)}</tr></thead>
+                        <tbody>
+                          {p.colors.map(c => (
+                            <tr key={c}>
+                              <td className="font-bold pr-3 py-1 whitespace-nowrap">{c}</td>
+                              {p.sizes.map(s => {
+                                const q = p.variantStock?.[vkey(c, s)] ?? 0;
+                                return <td key={s} className="px-1 py-1 text-center"><input type="number" min={0} defaultValue={q} key={`${p.id}-${c}-${s}-${q}`} onBlur={(e) => Number(e.target.value) !== q && setQty(p, c, s, Number(e.target.value))} className={`w-14 text-center border rounded p-1 font-bold ${q === 0 ? 'border-red-300 text-red-600' : 'border-gray-200'}`} /></td>;
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <p className="text-xs text-gray-400 mt-2">Modifie une quantité puis clique en dehors de la case : c'est enregistré pour tous les visiteurs.</p>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </>
+          )}
+
+          {activeTab === 'orders' && (
+            <div className="space-y-3">
+              {orders.length === 0 && <p className="text-center text-gray-400 py-10">Aucune commande enregistrée pour l'instant.</p>}
+              {orders.map(o => (
+                <div key={o.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+                  <div className="flex flex-wrap justify-between gap-2 mb-2">
+                    <div><span className="font-black">#{o.id}</span> · <span className="font-bold">{o.customer_name}</span> · <a className="text-blue-600" href={`tel:${o.phone}`}>{o.phone}</a> · {o.city}</div>
+                    <select value={o.status} onChange={(e) => setStatus(o.id, e.target.value)} className="border rounded-lg px-2 py-1 text-sm font-bold">
+                      <option value="nouvelle">Nouvelle</option><option value="confirmee">Confirmée</option><option value="livree">Livrée</option><option value="annulee">Annulée</option>
+                    </select>
+                  </div>
+                  <ul className="text-sm text-gray-600">{o.items.map((it, i) => <li key={i}>{it.qty}× {it.title} — {it.color} / {it.size}</li>)}</ul>
+                  <p className="text-sm font-black mt-2">{o.total.toLocaleString()} FCFA <span className="font-normal text-gray-400">· {new Date(o.created_at).toLocaleString('fr-FR')}</span></p>
+                </div>
+              ))}
             </div>
           )}
-        </div>
-        
-        {/* FOOTER */}
-        <div className="p-4 bg-white border-t flex justify-end gap-4">
-           <button onClick={onClose} className="bg-gray-100 text-[#0A1128] px-6 py-3 rounded-xl font-bold hover:bg-gray-200 transition flex items-center gap-2">
-             <Save size={18} /> FERMER
-           </button>
+
+          {activeTab === 'delivery' && (
+            <div className="space-y-3">
+              <p className="text-sm text-gray-500">Frais de livraison par ville. Livraison offerte dès 20.000 FCFA d'achat.</p>
+              {zones.map(z => (
+                <div key={z.city} className="bg-white p-3 rounded-xl flex items-center gap-3 border border-gray-100">
+                  <span className="flex-1 font-bold">{z.city}</span>
+                  <input type="number" defaultValue={z.fee} onBlur={(e) => Number(e.target.value) !== z.fee && run(supabase.from('be_delivery_zones').update({ fee: Number(e.target.value) }).eq('city', z.city))} className="w-24 border rounded p-1 text-right font-bold" /> <span className="text-xs text-gray-400">FCFA</span>
+                  <button onClick={() => run(supabase.from('be_delivery_zones').delete().eq('city', z.city), "Supprimée")} className="text-gray-300 hover:text-red-500"><Trash2 size={18} /></button>
+                </div>
+              ))}
+              <div className="flex gap-2"><input className={inp} placeholder="Nouvelle ville" value={zoneCity} onChange={e => setZoneCity(e.target.value)} /><input className="p-2 rounded border w-28" type="number" value={zoneFee} onChange={e => setZoneFee(Number(e.target.value))} /><button onClick={addZone} className="bg-[#0A1128] text-white px-4 rounded-lg font-bold">Ajouter</button></div>
+            </div>
+          )}
+
+          {activeTab === 'promos' && (
+            <div className="space-y-4">
+              <div className="bg-white p-4 rounded-xl border border-gray-100 flex gap-3 flex-wrap">
+                <input type="text" placeholder="Code (ex: VIP2026)" className="flex-1 min-w-40 border-2 border-gray-200 rounded-lg p-3 font-bold uppercase focus:border-blue-600 outline-none" value={newCode} onChange={(e) => setNewCode(e.target.value)} />
+                <div className="flex items-center gap-1 bg-gray-100 rounded-lg px-3">- <input type="number" className="w-12 bg-transparent font-bold outline-none text-center" value={newPercent} onChange={(e) => setNewPercent(Number(e.target.value))} /> %</div>
+                <button onClick={handleAddPromo} className="bg-[#0A1128] text-white px-6 rounded-lg font-bold">AJOUTER</button>
+              </div>
+              <p className="text-xs text-gray-400">Seul le code à -10 % (dès 25.000 FCFA) est appliqué automatiquement à la commande enregistrée ; les autres sont à confirmer par WhatsApp.</p>
+              {promoCodes.map((promo) => (
+                <div key={promo.code} className="bg-white p-4 rounded-xl flex justify-between items-center border border-gray-100">
+                  <div><span className="font-black text-lg">{promo.code}</span> <span className="text-green-600 font-bold">-{promo.percent}%</span></div>
+                  <button onClick={() => setPromoCodes(prev => prev.filter(p => p.code !== promo.code))} className="text-gray-300 hover:text-red-500"><Trash2 size={20} /></button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

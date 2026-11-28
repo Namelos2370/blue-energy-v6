@@ -1,52 +1,73 @@
 "use client";
-import React from 'react';
+import React, { useState } from 'react';
 import { X, MessageCircle } from 'lucide-react';
-import { CartItem } from '../data/store';
+import { CartItem, DeliveryZone } from '../data/store';
+import { supabase } from '../lib/supabase';
 
 interface CheckoutProps {
   cart: CartItem[];
   total: number;
+  subtotal: number;
+  promoPercent: number;
+  zones: DeliveryZone[];
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
 }
 
-export default function CheckoutForm({ cart, total, isOpen, onClose, onSuccess }: CheckoutProps) {
+export default function CheckoutForm({ cart, total, subtotal, promoPercent, zones, isOpen, onClose, onSuccess }: CheckoutProps) {
+  const [city, setCity] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const form = e.target as HTMLFormElement;
-    const formData = new FormData(form);
-    
-    const client = {
-      name: formData.get('name'),
-      city: formData.get('city'),
-      phone: formData.get('phone')
-    };
+  const zoneFee = zones.find(z => z.city === city)?.fee ?? 0;
+  const fee = subtotal >= 20000 ? 0 : zoneFee;
+  const grandTotal = total + fee;
 
-    // Construction du message WhatsApp
-    let message = `*NOUVELLE COMMANDE - BLUE ENERGY*\n`;
-    message += `👤 Client: ${client.name}\n`;
-    message += `📍 Ville: ${client.city}\n`;
-    message += `📱 Tel: ${client.phone}\n\n`;
-    message += `*🛒 PANIER :*\n`;
-    
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const formData = new FormData(e.target as HTMLFormElement);
+    const name = String(formData.get('name') ?? '');
+    const phone = String(formData.get('phone') ?? '');
+    setBusy(true);
+    setError('');
+
+    // 1. Enregistrer la commande et réserver le stock (prix et frais recalculés côté serveur)
+    let orderId: number | null = null;
+    let finalTotal = grandTotal;
+    let finalFee = fee;
+    try {
+      const { data, error: err } = await supabase.rpc('be_place_order', {
+        p_name: name, p_phone: phone, p_city: city,
+        p_items: cart.map(i => ({ id: i.id, qty: i.quantity, color: i.selectedColor, size: i.selectedSize })),
+        p_discount_percent: promoPercent,
+      });
+      if (err) throw err;
+      orderId = data.order_id; finalTotal = data.total; finalFee = data.delivery_fee;
+    } catch (ex: any) {
+      const msg = String(ex?.message ?? '');
+      if (msg.includes('Stock insuffisant')) {
+        setError(msg.replace(/^.*Stock insuffisant/, 'Stock insuffisant') + '. Retirez cet article du panier ou changez de taille/couleur.');
+        setBusy(false);
+        return;
+      }
+      // Base injoignable : la commande part quand même sur WhatsApp, confirmée à la main
+    }
+
+    // 2. Message WhatsApp
+    let message = `*NOUVELLE COMMANDE - BLUE ENERGY*${orderId ? ` n°${orderId}` : ''}\n`;
+    message += `👤 Client: ${name}\n📍 Ville: ${city}\n📱 Tel: ${phone}\n\n*🛒 PANIER :*\n`;
     cart.forEach(item => {
       message += `▪ ${item.quantity}x ${item.title}\n   └ Taille: ${item.selectedSize} | Couleur: ${item.selectedColor}\n`;
     });
-    
-    message += `\n💰 *TOTAL : ${total.toLocaleString()} FCFA*\n`;
-    message += `----------------------------\n`;
-    message += `Merci de confirmer ma commande.`;
-
-    // 1. Ouvrir WhatsApp (NUMÉRO MIS À JOUR ICI)
+    message += `\n🚚 Livraison : ${finalFee === 0 ? 'offerte / à confirmer' : finalFee.toLocaleString() + ' FCFA'}`;
+    message += `\n💰 *TOTAL : ${finalTotal.toLocaleString()} FCFA*\n----------------------------\nMerci de confirmer ma commande.`;
     window.open(`https://wa.me/237658980051?text=${encodeURIComponent(message)}`, '_blank');
-    
-    // 2. Vider le panier
-    onSuccess(); 
 
-    // 3. Fermer la fenêtre
+    setBusy(false);
+    setCity('');
+    onSuccess();
     onClose();
   };
 
@@ -69,7 +90,10 @@ export default function CheckoutForm({ cart, total, isOpen, onClose, onSuccess }
           <div className="grid grid-cols-2 gap-4">
              <div>
                 <label className="block text-sm font-bold text-gray-500 mb-1">Ville</label>
-                <input name="city" required placeholder="ex: Yaoundé" className="w-full p-3 bg-gray-50 rounded-xl border border-gray-200 font-bold focus:ring-2 ring-blue-500 outline-none" />
+                <select name="city" required value={city} onChange={(e) => setCity(e.target.value)} className="w-full p-3 bg-gray-50 rounded-xl border border-gray-200 font-bold focus:ring-2 ring-blue-500 outline-none">
+                  <option value="" disabled>Choisir…</option>
+                  {zones.map(z => <option key={z.city} value={z.city}>{z.city}</option>)}
+                </select>
              </div>
              <div>
                 <label className="block text-sm font-bold text-gray-500 mb-1">Téléphone</label>
@@ -82,14 +106,19 @@ export default function CheckoutForm({ cart, total, isOpen, onClose, onSuccess }
                <span>Articles ({cart.length})</span>
                <span>{total.toLocaleString()} FCFA</span>
             </div>
+            <div className="flex justify-between text-sm text-gray-600 mb-1">
+               <span>Livraison</span>
+               <span>{!city ? 'selon la ville' : fee === 0 ? (subtotal >= 20000 ? 'Offerte' : 'À confirmer') : `${fee.toLocaleString()} FCFA`}</span>
+            </div>
             <div className="flex justify-between font-black text-lg text-blue-900">
                <span>Total à payer</span>
-               <span>{total.toLocaleString()} FCFA</span>
+               <span>{grandTotal.toLocaleString()} FCFA</span>
             </div>
           </div>
+          {error && <p className="text-sm font-bold text-red-600">{error}</p>}
 
-          <button type="submit" className="w-full bg-[#0A1128] text-white py-4 rounded-xl font-bold hover:bg-green-600 transition flex items-center justify-center gap-2 shadow-xl mt-4">
-             <MessageCircle /> Confirmer sur WhatsApp
+          <button type="submit" disabled={busy} className="w-full bg-[#0A1128] text-white py-4 rounded-xl font-bold hover:bg-green-600 transition disabled:opacity-60 flex items-center justify-center gap-2 shadow-xl mt-4">
+             <MessageCircle /> {busy ? 'Enregistrement…' : 'Confirmer sur WhatsApp'}
           </button>
         </form>
       </div>
