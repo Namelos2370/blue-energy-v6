@@ -1,22 +1,25 @@
 "use client";
 import React, { useState, useRef, useEffect } from 'react';
 import { MessageCircle, X, Send, Bot } from 'lucide-react';
+import { Product, DeliveryZone } from '../data/store';
+import { answer, Action } from '../lib/assistant';
 
-export default function ChatBot() {
+export default function ChatBot({ products, zones, onOpenProduct }: { products: Product[]; zones: DeliveryZone[]; onOpenProduct: (id: number, color?: string) => void }) {
   const [isOpen, setIsOpen] = useState(false);
   const [inputText, setInputText] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   
-  const [messages, setMessages] = useState<{text: string, isBot: boolean}[]>([
-    { text: "Bonjour ! Bienvenue chez Blue Energy ⚡️. Que cherchez-vous aujourd'hui ?", isBot: true }
+  const [messages, setMessages] = useState<{text: string, isBot: boolean, actions?: Action[]}[]>([
+    { text: "Bonjour ! Bienvenue chez Blue Energy ⚡. Je connais tout le catalogue : demandez-moi les prix, le stock, une taille, la livraison ou le suivi de commande.", isBot: true }
   ]);
 
   // Les boutons rapides
   const quickQuestions = [
-    "Nouveautés ?",
-    "Délais de livraison ?",
-    "Qualité des vêtements ?",
+    "Vos prix ?",
+    "Livraison à Douala ?",
+    "Quelle taille pour 1m78 80kg ?",
+    "J'ai 15000 FCFA",
     "Parler à un humain"
   ];
 
@@ -25,52 +28,24 @@ export default function ChatBot() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
-  // LE "CERVEAU" DU BOT (Reconnaissance de mots-clés)
-  const generateResponse = (input: string) => {
-    const text = input.toLowerCase();
-
-    if (text.match(/(bonjour|salut|coucou|hello)/)) 
-      return "Salut ! Prêt à élever vos standards avec notre collection Vision 2026 ?";
-    
-    if (text.match(/(prix|combien|tarif)/)) 
-      return "Nos prix sont étudiés pour offrir un luxe accessible. Vous trouverez les tarifs exacts de chaque pièce dans la section 'Collection'. Psst... utilisez le code VISION2026 au panier : -10% dès 25.000 FCFA d'achat !";
-    
-    if (text.match(/(qualité|tissu|matière|gsm|lourd)/)) 
-      return "C'est notre point fort ! Nous utilisons du coton premium très lourd (220 GSM et plus) et des broderies HD. Le vêtement ne bouge pas, même après plusieurs lavages.";
-    
-    if (text.match(/(livraison|délai|expédier|recevoir)/)) 
-      return "Livraison en 24h sur Yaoundé et Douala. Comptez 48h à 72h pour les autres villes. Bonus : La livraison est offerte dès 20.000 FCFA d'achats ! 🚚";
-    
-    if (text.match(/(où|situé|adresse|boutique|localisation)/)) 
-      return "Blue Energy est une marque digitale basée à Yaoundé (Designed in Cameroon). Nous n'avons pas de boutique physique pour l'instant, tout se passe ici et la livraison vient à vous.";
-    
-    if (text.match(/(nouveau|polo|jogging|casquette|collection)/)) 
-      return "Le Drop 2026 est là ! Nouveaux polos aux tons pastel, t-shirts premium et nos casquettes BE signature. Allez vite voir dans la section Collection avant la rupture de stock.";
-    
-    if (text.match(/(humain|whatsapp|contact|parler|téléphone)/)) 
-      return "Je passe le relais ! Vous pouvez cliquer sur le bouton WhatsApp en bas du site ou nous écrire sur nos réseaux (@blueenergy237). L'équipe vous répondra très vite.";
-    
-    if (text.match(/(merci|thanks)/)) 
-      return "Avec plaisir ! N'hésitez pas si vous avez d'autres questions. Elevate Your Standard. 🦅";
-
-    // Réponse par défaut
-    return "Je ne suis qu'un bot en apprentissage... Mais si vous cherchez du style, vous êtes au bon endroit ! Écrivez-nous sur WhatsApp pour une question très précise.";
-  };
-
-  const handleSend = (text: string) => {
-    if (!text.trim()) return;
-    
-    // 1. Affiche le message de l'utilisateur
+  const handleSend = async (text: string) => {
+    if (!text.trim() || isTyping) return;
     setMessages(prev => [...prev, { text, isBot: false }]);
     setInputText("");
     setIsTyping(true);
-
-    // 2. Simule un délai de réflexion du bot (1.5 secondes)
-    setTimeout(() => {
-      const answer = generateResponse(text);
-      setMessages(prev => [...prev, { text: answer, isBot: true }]);
-      setIsTyping(false);
-    }, 1500);
+    let reply: { text: string; actions?: Action[] };
+    try {
+      // Agent IA (si activé côté serveur), sinon assistant intégré
+      const history = messages.slice(-8).map(m => ({ role: m.isBot ? 'assistant' : 'user', content: m.text }));
+      const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [...history, { role: 'user', content: text }] }) });
+      if (!res.ok) throw new Error('indisponible');
+      const j = await res.json();
+      reply = { text: j.text };
+    } catch {
+      reply = await answer(text, products, zones).catch(() => ({ text: "Petit souci technique. Écrivez-nous sur WhatsApp au +237 6 58 98 00 51." }));
+    }
+    setMessages(prev => [...prev, { text: reply.text, isBot: true, actions: reply.actions }]);
+    setIsTyping(false);
   };
 
   return (
@@ -98,7 +73,12 @@ export default function ChatBot() {
             {messages.map((m, i) => (
                 <div key={i} className={`flex ${m.isBot ? 'justify-start' : 'justify-end'}`}>
                     <div className={`max-w-[85%] p-3 rounded-2xl text-sm leading-relaxed shadow-sm ${m.isBot ? 'bg-white text-gray-800 rounded-tl-sm border border-gray-100' : 'bg-blue-600 text-white rounded-tr-sm'}`}>
-                        {m.text}
+                        <span className="whitespace-pre-line">{m.text}</span>
+                        {m.actions && m.actions.length > 0 && (
+                          <div className="flex flex-wrap gap-2 mt-2">
+                            {m.actions.map((a, k) => <button key={k} onClick={() => { onOpenProduct(a.productId, a.color); setIsOpen(false); }} className="px-3 py-1 bg-[#0A1128] text-white rounded-full text-xs font-bold hover:bg-blue-900">{a.label}</button>)}
+                          </div>
+                        )}
                     </div>
                 </div>
             ))}
@@ -117,7 +97,7 @@ export default function ChatBot() {
           </div>
 
           {/* SUGGESTIONS RAPIDES */}
-          {messages.length < 3 && !isTyping && (
+          {messages.length < 4 && !isTyping && (
             <div className="px-4 pb-2 bg-white">
                <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
                   {quickQuestions.map((q, i) => (

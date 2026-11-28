@@ -153,7 +153,7 @@ export default function Home() {
         setPromoCodes={setPromoCodes}
       />
       
-      <ChatBot />
+      <ChatBot products={products} zones={zones} onOpenProduct={(id, color) => { const pr = products.find(x => x.id === id); if (!pr) return; if (color) setCardColor(prev => ({ ...prev, [id]: color })); setSelectedProduct(pr); }} />
 
       <div className="fixed top-0 left-0 w-full h-8 bg-[#0A1128] text-white z-[60] flex items-center overflow-hidden border-b border-white/10">
           <div className="flex whitespace-nowrap text-xs font-bold uppercase tracking-widest animate-marquee">
