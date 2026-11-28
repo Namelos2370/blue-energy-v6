@@ -8,7 +8,7 @@ import {
 import Image from 'next/image';
 
 // IMPORTATIONS
-import { Product, CartItem, PromoCode, Category, INITIAL_PRODUCTS } from '../data/store';
+import { Product, CartItem, PromoCode, Category, INITIAL_PRODUCTS, LOOKBOOK } from '../data/store';
 import ProductModal from '../components/ProductModal';
 import CheckoutForm from '../components/CheckoutForm';
 import AdminDashboard from '../components/AdminDashboard';
@@ -43,7 +43,7 @@ export default function Home() {
 
   // --- SAUVEGARDE & LOGIQUE ---
   useEffect(() => {
-    const savedProducts = localStorage.getItem('be-stock-v21');
+    const savedProducts = localStorage.getItem('be-stock-v22');
     const savedCart = localStorage.getItem('be-cart');
     const savedPromos = localStorage.getItem('be-promos');
     
@@ -73,7 +73,7 @@ export default function Home() {
     setIsLoaded(true);
   }, []);
 
-  useEffect(() => { if (isLoaded) localStorage.setItem('be-stock-v21', JSON.stringify(products)); }, [products, isLoaded]);
+  useEffect(() => { if (isLoaded) localStorage.setItem('be-stock-v22', JSON.stringify(products)); }, [products, isLoaded]);
   useEffect(() => { if (isLoaded) localStorage.setItem('be-cart', JSON.stringify(cart)); }, [cart, isLoaded]);
   useEffect(() => { if (isLoaded) localStorage.setItem('be-promos', JSON.stringify(promoCodes)); }, [promoCodes, isLoaded]);
 
@@ -175,6 +175,7 @@ export default function Home() {
             <div className="hidden md:flex gap-8 text-sm font-bold text-gray-500 uppercase tracking-widest">
               <a href="#philosophie" className="hover:text-[#0A1128] transition">L'Esprit</a>
               <a href="#collection" className="hover:text-[#0A1128] transition">Collection</a>
+              <a href="#lookbook" className="hover:text-[#0A1128] transition">Lookbook</a>
             </div>
             <div className="flex items-center gap-4">
               <button onClick={() => setIsCartOpen(true)} className="relative p-2 hover:bg-gray-100 rounded-full transition group">
@@ -189,6 +190,7 @@ export default function Home() {
           <div className="md:hidden bg-white border-t p-4 flex flex-col gap-4 absolute w-full shadow-xl">
              <a href="#philosophie" onClick={() => setIsMenuOpen(false)} className="font-bold text-lg">L'Esprit</a>
              <a href="#collection" onClick={() => setIsMenuOpen(false)} className="font-bold text-lg">Collection</a>
+             <a href="#lookbook" onClick={() => setIsMenuOpen(false)} className="font-bold text-lg">Lookbook</a>
           </div>
         )}
       </nav>
@@ -294,7 +296,7 @@ export default function Home() {
       </section>
 
       <section id="collection" className="py-24 px-4 max-w-7xl mx-auto">
-        <div className="text-center mb-12"><h2 className="text-4xl font-black mb-2 tracking-tight text-[#0A1128]">LES ESSENTIELS 2026</h2><p className="text-gray-400 font-medium">3 pièces maîtresses pour refaire votre garde-robe.</p></div>
+        <div className="text-center mb-12"><h2 className="text-4xl font-black mb-2 tracking-tight text-[#0A1128]">LES ESSENTIELS 2026</h2><p className="text-gray-400 font-medium">Les pièces maîtresses pour refaire votre garde-robe.</p></div>
         <div className="flex justify-center gap-3 mb-12 overflow-x-auto pb-4 scrollbar-hide">
           {(['all', 'hoodie', 't-shirt', 'polo', 'jogging', 'accessoire'] as const).map((cat) => (
             <button key={cat} onClick={() => setSelectedCategory(cat)} className={`px-6 py-2 rounded-full font-bold uppercase text-xs tracking-wider transition whitespace-nowrap border ${selectedCategory === cat ? 'bg-[#0A1128] text-white border-[#0A1128]' : 'bg-white text-gray-500 border-gray-200 hover:border-gray-400'}`}>{cat === 'all' ? 'Tout voir' : cat + 's'}</button>
@@ -322,6 +324,29 @@ export default function Home() {
               </div>
             </div>
           ))}
+        </div>
+      </section>
+
+      <section id="lookbook" className="py-24 px-4 bg-[#0A1128] text-white">
+        <div className="max-w-7xl mx-auto">
+          <div className="text-center mb-12">
+            <h2 className="text-4xl font-black mb-2 tracking-tight">LOOKBOOK</h2>
+            <p className="text-blue-200/70 font-medium">Blue Energy porté. Touchez une photo pour découvrir l'article.</p>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-5">
+            {LOOKBOOK.map((item, i) => {
+              const prod = products.find(pr => pr.id === item.productId);
+              if (!prod) return null;
+              return (
+                <button key={i} type="button" onClick={() => { if (item.color) setCardColor(prev => ({ ...prev, [prod.id]: item.color as string })); setSelectedProduct(prod); }} className="group relative aspect-[4/5] rounded-2xl overflow-hidden text-left">
+                  <Image src={item.src} alt={item.label} fill sizes="(min-width: 768px) 25vw, 50vw" className="object-cover transition duration-700 group-hover:scale-105" />
+                  <div className="absolute inset-x-0 bottom-0 p-3 md:p-4 bg-gradient-to-t from-black/70 to-transparent">
+                    <span className="text-xs md:text-sm font-bold">{item.label}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 

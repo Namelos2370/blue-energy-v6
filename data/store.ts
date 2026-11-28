@@ -35,11 +35,11 @@ export const INITIAL_PRODUCTS: Product[] = [
     tag: "Best Seller",
     desc: "Pull à capuche en molleton lourd, intérieur gratté, broderie Blue Energy. Coupe oversize intemporelle.",
     category: 'hoodie',
-    images: ["/images/pull-blanc.jpg", "/images/pull-rouge.jpg", "/images/pull-bleu-roi.jpg", "/images/pull-rose.jpg", "/images/pull-marine.jpg", "/images/pull-blanc-2.jpg", "/images/pull-blanc-3.jpg", "/images/pull-blanc-4.jpg"],
+    images: ["/images/pull-blanc.jpg", "/images/pull-rouge.jpg", "/images/pull-bleu-roi.jpg", "/images/pull-rose.jpg", "/images/pull-marine.jpg", "/images/pull-bleu-ciel.jpg", "/images/pull-marron.jpg", "/images/pull-blanc-2.jpg", "/images/pull-blanc-3.jpg", "/images/pull-blanc-4.jpg"],
     stock: 10,
     sizes: ["M", "L", "XL", "XXL"],
-    colors: ["Blanc", "Rouge", "Bleu roi", "Rose", "Marine"],
-    colorImages: { "Blanc": 0, "Rouge": 1, "Bleu roi": 2, "Rose": 3, "Marine": 4 }
+    colors: ["Blanc", "Rouge", "Bleu roi", "Rose", "Marine", "Bleu ciel", "Marron"],
+    colorImages: { "Blanc": 0, "Rouge": 1, "Bleu roi": 2, "Rose": 3, "Marine": 4, "Bleu ciel": 5, "Marron": 6 }
   },
   {
     id: 3,
@@ -78,10 +78,22 @@ export const INITIAL_PRODUCTS: Product[] = [
     tag: "Nouveau",
     desc: "Pull à capuche + pantalon jogging assortis en molleton épais, blanc, broderie Blue Energy bleu roi sur les deux pièces. Le look complet, version blanche.",
     category: 'jogging',
-    images: ["/images/ensemble-blanc-a.jpg", "/images/ensemble-blanc-b.jpg", "/images/ensemble-blanc-c.jpg"],
+    images: ["/images/ensemble-blanc-studio-1.jpg", "/images/ensemble-blanc-studio-2.jpg", "/images/ensemble-blanc-a.jpg", "/images/ensemble-blanc-b.jpg", "/images/ensemble-blanc-c.jpg"],
     stock: 10,
     sizes: ["M", "L", "XL", "XXL"],
     colors: ["Blanc"]
+  },
+  {
+    id: 8,
+    title: "Ensemble Rouge",
+    price: 18000,
+    tag: "Nouveau",
+    desc: "Pull à capuche + pantalon jogging assortis en molleton épais, rouge, broderie Blue Energy blanche sur les deux pièces. Un look qui ne passe pas inaperçu.",
+    category: 'jogging',
+    images: ["/images/ensemble-rouge-1.jpg", "/images/ensemble-rouge-2.jpg"],
+    stock: 10,
+    sizes: ["M", "L", "XL", "XXL"],
+    colors: ["Rouge"]
   },
   {
     id: 5,
@@ -103,10 +115,23 @@ export const INITIAL_PRODUCTS: Product[] = [
     tag: "Nouveau",
     desc: "T-shirt en coton jersey, col côtelé et coupe ajustée, avec la broderie Blue Energy sur la poitrine, disponible en 7 coloris.",
     category: 't-shirt',
-    images: ["/images/tshirt-sauge.jpg", "/images/tshirt-noir-1.jpg", "/images/tshirt-rose.jpg", "/images/tshirt-violet.jpg", "/images/tshirt-vert-foret.jpg", "/images/tshirt-vert-pomme.jpg", "/images/tshirt-marron.jpg", "/images/tshirt-noir-2.jpg", "/images/tshirt-noir-3.jpg", "/images/tshirt-noir-4.jpg", "/images/tshirt-noir-5.jpg"],
+    images: ["/images/tshirt-sauge.jpg", "/images/tshirt-noir-1.jpg", "/images/tshirt-rose.jpg", "/images/tshirt-violet.jpg", "/images/tshirt-vert-foret.jpg", "/images/tshirt-vert-pomme.jpg", "/images/tshirt-marron.jpg", "/images/tshirt-noir-2.jpg", "/images/tshirt-noir-3.jpg", "/images/tshirt-noir-4.jpg", "/images/tshirt-noir-5.jpg", "/images/tshirt-rose-modele-1.jpg", "/images/tshirt-rose-modele-2.jpg"],
     stock: 20,
     sizes: ["S", "M", "L", "XL"],
     colors: ["Sauge", "Noir", "Rose", "Violet", "Vert forêt", "Vert pomme", "Marron"],
     colorImages: { Sauge: 0, Noir: 1, Rose: 2, Violet: 3, "Vert forêt": 4, "Vert pomme": 5, Marron: 6 }
   }
+];
+
+
+// Lookbook : photos portées, chaque photo ouvre l'article correspondant
+export const LOOKBOOK: { src: string; productId: number; color?: string; label: string }[] = [
+  { src: "/images/ensemble-rouge-1.jpg", productId: 8, label: "Ensemble Rouge" },
+  { src: "/images/pull-bleu-ciel.jpg", productId: 1, color: "Bleu ciel", label: "Hoodie Bleu ciel" },
+  { src: "/images/ensemble-blanc-studio-1.jpg", productId: 7, label: "Ensemble Blanc" },
+  { src: "/images/pull-marron.jpg", productId: 1, color: "Marron", label: "Hoodie Marron" },
+  { src: "/images/tshirt-rose-modele-1.jpg", productId: 6, color: "Rose", label: "T-shirt Rose" },
+  { src: "/images/ensemble-rouge-2.jpg", productId: 8, label: "Ensemble Rouge" },
+  { src: "/images/ensemble-blanc-studio-2.jpg", productId: 7, label: "Ensemble Blanc" },
+  { src: "/images/tshirt-rose-modele-2.jpg", productId: 6, color: "Rose", label: "T-shirt Rose" },
 ];
