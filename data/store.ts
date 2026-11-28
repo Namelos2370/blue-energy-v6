@@ -1,6 +1,8 @@
 // Types définis pour toute l'application
 export type Category = 'hoodie' | 't-shirt' | 'polo' | 'jogging' | 'accessoire';
 
+export type DeliveryZone = { city: string; fee: number };
+
 export type PromoCode = {
   code: string;
   percent: number;
@@ -18,6 +20,7 @@ export type Product = {
     sizes: string[];  // ex: ['S', 'M', 'L']
     colors: string[]; // ex: ['Navy', 'Black']
     colorImages?: Record<string, number>; // couleur -> index de la photo à afficher
+    variantStock?: Record<string, number>; // "couleur|taille" -> quantité (venant de la base)
   };
   
   export type CartItem = Product & { 

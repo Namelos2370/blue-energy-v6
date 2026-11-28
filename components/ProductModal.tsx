@@ -10,9 +10,10 @@ interface ModalProps {
   onClose: () => void;
   onAddToCart: (product: Product, size: string, color: string) => void;
   initialColor?: string;
+  getAvailable?: (product: Product, color: string, size: string) => number;
 }
 
-export default function ProductModal({ product, isOpen, onClose, onAddToCart, initialColor }: ModalProps) {
+export default function ProductModal({ product, isOpen, onClose, onAddToCart, initialColor, getAvailable }: ModalProps) {
   const [size, setSize] = useState<string>("");
   const [color, setColor] = useState<string>(initialColor ?? "");
   const [showGuide, setShowGuide] = useState(false);
@@ -34,9 +35,14 @@ export default function ProductModal({ product, isOpen, onClose, onAddToCart, in
     el.scrollTo({ left: target * el.clientWidth, behavior: 'smooth' });
   };
 
+  const avail = (c: string, sz: string) => (getAvailable ? getAvailable(product, c, sz) : product.stock);
+  const colorSoldOut = (c: string) => product.sizes.every((sz) => avail(c, sz) <= 0);
+  const selectedAvail = color && size ? avail(color, size) : null;
+
   const handleAdd = () => {
     if (!size) return alert("Veuillez choisir une taille");
     if (!color) return alert("Veuillez choisir une couleur");
+    if (avail(color, size) <= 0) return alert("Cette combinaison est en rupture de stock");
     onAddToCart(product, size, color);
     onClose();
   };
@@ -109,12 +115,12 @@ export default function ProductModal({ product, isOpen, onClose, onAddToCart, in
           {/* Sélecteur Couleur */}
           <div className="mb-6">
             <span className="font-bold text-sm uppercase text-gray-400 mb-3 block">Couleur</span>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               {product.colors.map((c) => (
                 <button 
                   key={c} 
                   onClick={() => { setColor(c); const idx = product.colorImages?.[c]; if (idx !== undefined) goToImage(idx); }}
-                  className={`px-4 py-2 rounded-lg border-2 text-sm font-bold transition ${color === c ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-gray-200 hover:border-gray-300'}`}
+                  className={`px-4 py-2 rounded-lg border-2 text-sm font-bold transition ${color === c ? 'border-blue-600 bg-blue-50 text-blue-800' : 'border-gray-200 hover:border-gray-300'} ${colorSoldOut(c) ? 'opacity-40 line-through' : ''}`}
                 >
                   {c}
                 </button>
@@ -131,20 +137,14 @@ export default function ProductModal({ product, isOpen, onClose, onAddToCart, in
                </button>
             </div>
             
-            {showGuide && (
-                <div className="mb-4 bg-gray-50 p-3 rounded-lg text-xs text-gray-500">
-                    <p>M : 170-175cm / 65-75kg</p>
-                    <p>L : 175-180cm / 75-85kg</p>
-                    <p>XL : 180-185cm / 85-95kg</p>
-                </div>
-            )}
+            {showGuide && <SizeGuide category={product.category} />}
 
             <div className="flex flex-wrap gap-3">
               {product.sizes.map((s) => (
                 <button 
                   key={s} 
                   onClick={() => setSize(s)}
-                  className={`w-12 h-12 rounded-full border-2 flex items-center justify-center font-bold transition ${size === s ? 'bg-[#0A1128] text-white border-[#0A1128]' : 'border-gray-200 hover:border-gray-400'}`}
+                  className={`min-w-12 h-12 px-3 rounded-full border-2 flex items-center justify-center font-bold transition ${size === s ? 'bg-[#0A1128] text-white border-[#0A1128]' : 'border-gray-200 hover:border-gray-400'} ${color && avail(color, s) <= 0 ? 'opacity-40 line-through' : ''}`}
                 >
                   {s}
                 </button>
@@ -152,17 +152,49 @@ export default function ProductModal({ product, isOpen, onClose, onAddToCart, in
             </div>
           </div>
 
+          {selectedAvail !== null && (
+            <p className={`text-sm font-bold mb-3 ${selectedAvail <= 0 ? 'text-red-600' : selectedAvail <= 3 ? 'text-orange-500' : 'text-green-600'}`}>
+              {selectedAvail <= 0 ? 'Rupture de stock pour cette combinaison' : selectedAvail <= 3 ? `Plus que ${selectedAvail} en stock` : 'En stock'}
+            </p>
+          )}
+
           {/* Bouton Action */}
           <button 
             onClick={handleAdd}
-            disabled={product.stock === 0}
+            disabled={product.stock === 0 || selectedAvail === 0}
             className="w-full bg-[#0A1128] text-white py-4 rounded-xl font-bold hover:bg-blue-900 transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
           >
              <ShoppingBag size={20} />
-             {product.stock > 0 ? `Ajouter au panier` : `Rupture de stock`}
+             {product.stock > 0 && selectedAvail !== 0 ? `Ajouter au panier` : `Rupture de stock`}
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+const GUIDES: Record<string, { head: string[]; rows: string[][]; note: string }> = {
+  haut: {
+    head: ['Taille', 'Taille (cm)', 'Poids (kg)'],
+    rows: [['S', '165-170', '55-65'], ['M', '170-175', '65-75'], ['L', '175-180', '75-85'], ['XL', '180-185', '85-95'], ['XXL', '185-190', '95-105']],
+    note: 'Coupe oversize : en cas de doute, prenez votre taille habituelle pour un rendu ample, une taille en dessous pour un rendu plus ajusté.',
+  },
+  casquette: {
+    head: ['Taille', 'Tour de tête'],
+    rows: [['Unique', '54-62 cm (réglable)']],
+    note: 'Fermeture ajustable à l\'arrière.',
+  },
+};
+
+function SizeGuide({ category }: { category: string }) {
+  const g = category === 'accessoire' ? GUIDES.casquette : GUIDES.haut;
+  return (
+    <div className="mb-4 bg-gray-50 p-3 rounded-lg text-xs text-gray-600">
+      <table className="w-full text-left mb-2">
+        <thead><tr>{g.head.map((h) => <th key={h} className="pb-1 font-bold text-gray-400 uppercase">{h}</th>)}</tr></thead>
+        <tbody>{g.rows.map((r) => <tr key={r[0]}>{r.map((c, i) => <td key={i} className={`py-0.5 ${i === 0 ? 'font-bold text-[#0A1128]' : ''}`}>{c}</td>)}</tr>)}</tbody>
+      </table>
+      <p className="text-gray-400">{g.note}</p>
     </div>
   );
 }
