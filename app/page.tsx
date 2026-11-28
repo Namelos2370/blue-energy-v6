@@ -3,12 +3,13 @@
 import React, { useState, useEffect } from 'react';
 import { 
   ShoppingBag, ArrowRight, Menu, X, Trash2, CheckCircle, 
-  Star, Plus, Lock, Tag 
+  Plus, Lock, Tag 
 } from 'lucide-react';
 import Image from 'next/image';
 
 // IMPORTATIONS
-import { Product, CartItem, PromoCode, Category, INITIAL_PRODUCTS, LOOKBOOK } from '../data/store';
+import { Product, CartItem, PromoCode, Category, DeliveryZone, INITIAL_PRODUCTS, LOOKBOOK } from '../data/store';
+import { loadCatalogue, vkey, DEFAULT_ZONES, supabase } from '../lib/supabase';
 import ProductModal from '../components/ProductModal';
 import CheckoutForm from '../components/CheckoutForm';
 import AdminDashboard from '../components/AdminDashboard';
@@ -18,6 +19,7 @@ const COLOR_HEX: Record<string, string> = { Navy: '#14213d', Bordeaux: '#6d1a2b'
 
 export default function Home() {
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  const [zones, setZones] = useState<DeliveryZone[]>(DEFAULT_ZONES);
   const [cardColor, setCardColor] = useState<Record<number, string>>({});
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<'all' | Category>('all');
@@ -41,13 +43,20 @@ export default function Home() {
   // ÉTAT VUES
   const [siteViews, setSiteViews] = useState(0);
 
+  // Catalogue + stock réels (base Supabase), repli sur le catalogue intégré si indisponible
+  const reloadCatalogue = async () => {
+    const { products: p, zones: z } = await loadCatalogue();
+    setProducts(p);
+    setZones(z);
+  };
+
   // --- SAUVEGARDE & LOGIQUE ---
   useEffect(() => {
-    const savedProducts = localStorage.getItem('be-stock-v22');
     const savedCart = localStorage.getItem('be-cart');
     const savedPromos = localStorage.getItem('be-promos');
     
-    if (savedProducts) setProducts(JSON.parse(savedProducts));
+    try { localStorage.removeItem('be-stock-v22'); } catch {}
+    reloadCatalogue();
     if (savedCart) setCart(JSON.parse(savedCart));
     if (savedPromos) setPromoCodes(JSON.parse(savedPromos));
 
@@ -56,11 +65,9 @@ export default function Home() {
         const sessionKey = 'be_session_visited';
         const hasVisited = sessionStorage.getItem(sessionKey);
         
-        const action = hasVisited ? 'get' : 'hit';
-        const res = await fetch(`https://api.countapi.xyz/${action}/blueenergy237-vision/visits`);
-        const data = await res.json();
-        
-        setSiteViews(data.value);
+        const { data, error } = await supabase.rpc('be_hit', { p_count: !hasVisited });
+        if (error) throw error;
+        setSiteViews(Number(data));
 
         if (!hasVisited) sessionStorage.setItem(sessionKey, 'true');
       } catch (error) {
@@ -73,31 +80,30 @@ export default function Home() {
     setIsLoaded(true);
   }, []);
 
-  useEffect(() => { if (isLoaded) localStorage.setItem('be-stock-v22', JSON.stringify(products)); }, [products, isLoaded]);
   useEffect(() => { if (isLoaded) localStorage.setItem('be-cart', JSON.stringify(cart)); }, [cart, isLoaded]);
   useEffect(() => { if (isLoaded) localStorage.setItem('be-promos', JSON.stringify(promoCodes)); }, [promoCodes, isLoaded]);
 
   const filteredProducts = selectedCategory === 'all' ? products : products.filter(p => p.category === selectedCategory);
 
+  // Quantité encore disponible pour une variante (stock base - déjà dans le panier)
+  const getAvailable = (product: Product, color: string, size: string) => {
+    const inCart = cart.filter(i => i.id === product.id && (!product.variantStock || (i.selectedColor === color && i.selectedSize === size))).reduce((n, i) => n + i.quantity, 0);
+    const base = product.variantStock ? (product.variantStock[vkey(color, size)] ?? 0) : product.stock;
+    return Math.max(0, base - inCart);
+  };
+
   const addToCart = (product: Product, size: string, color: string) => {
-    if (product.stock <= 0) return;
+    if (getAvailable(product, color, size) <= 0) return;
     setCart(prev => {
       const existing = prev.find(item => item.id === product.id && item.selectedSize === size && item.selectedColor === color);
       if (existing) return prev.map(item => (item.id === product.id && item.selectedSize === size && item.selectedColor === color) ? { ...item, quantity: item.quantity + 1 } : item);
       return [...prev, { ...product, quantity: 1, selectedSize: size, selectedColor: color }];
     });
-    updateStock(product.id, -1);
     setIsCartOpen(true);
   };
 
   const removeFromCart = (indexToRemove: number) => {
-    const itemToRemove = cart[indexToRemove];
-    updateStock(itemToRemove.id, itemToRemove.quantity);
     setCart(prev => prev.filter((_, index) => index !== indexToRemove));
-  };
-
-  const updateStock = (id: number, change: number) => {
-    setProducts(prev => prev.map(p => p.id === id ? { ...p, stock: Math.max(0, p.stock + change) } : p));
   };
 
   const cartSubTotal = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
@@ -123,21 +129,25 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-white text-[#0A1128] font-sans selection:bg-blue-100 overflow-x-hidden pt-8"> 
       
-      <ProductModal key={selectedProduct?.id ?? 'none'} isOpen={!!selectedProduct} product={selectedProduct} onClose={() => setSelectedProduct(null)} onAddToCart={addToCart} initialColor={selectedProduct ? cardColor[selectedProduct.id] : undefined} />
+      <ProductModal key={selectedProduct?.id ?? 'none'} isOpen={!!selectedProduct} product={selectedProduct} onClose={() => setSelectedProduct(null)} onAddToCart={addToCart} getAvailable={getAvailable} initialColor={selectedProduct ? cardColor[selectedProduct.id] : undefined} />
       
       <CheckoutForm 
         isOpen={isCheckoutOpen} 
         cart={cart} 
         total={cartFinalTotal} 
+        subtotal={cartSubTotal}
+        promoPercent={appliedPromo && cartSubTotal >= PROMO_MIN ? appliedPromo.percent : 0}
+        zones={zones}
         onClose={() => setIsCheckoutOpen(false)} 
-        onSuccess={() => { setCart([]); setAppliedPromo(null); setIsCheckoutOpen(false); }} 
+        onSuccess={() => { setCart([]); setAppliedPromo(null); setIsCheckoutOpen(false); reloadCatalogue(); }} 
       />
 
       <AdminDashboard 
         isOpen={isAdminOpen} 
         onClose={() => setIsAdminOpen(false)} 
         products={products} 
-        setProducts={setProducts} 
+        zones={zones}
+        reload={reloadCatalogue}
         views={siteViews}
         promoCodes={promoCodes}
         setPromoCodes={setPromoCodes}
@@ -253,6 +263,7 @@ export default function Home() {
                        </div>
                    )}
                    <div className="flex justify-between text-xl font-black text-[#0A1128]"><span>Total</span><span>{cartFinalTotal.toLocaleString()} FCFA</span></div>
+                   <p className="text-xs text-gray-400">{cartSubTotal >= 20000 ? '🚚 Livraison offerte' : 'Frais de livraison selon votre ville, ajoutés à l\'étape suivante'}</p>
                </div>
 
                <button onClick={() => { setIsCartOpen(false); setIsCheckoutOpen(true); }} disabled={cart.length === 0} className="w-full bg-[#0A1128] text-white py-4 rounded-xl font-bold hover:bg-blue-900 transition flex items-center justify-center gap-2 shadow-xl disabled:opacity-50">
@@ -320,7 +331,6 @@ export default function Home() {
                      ))}
                    </div>
                  )}
-                 <div className="flex gap-1 mb-2">{[1,2,3,4,5].map(s => <Star key={s} size={12} className="fill-yellow-400 text-yellow-400"/>)}<span className="text-xs text-gray-400 ml-1">(4.9)</span></div>
               </div>
             </div>
           ))}
