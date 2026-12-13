@@ -9,7 +9,7 @@ import Image from 'next/image';
 
 // IMPORTATIONS
 import { Product, CartItem, PromoCode, Category, DeliveryZone, INITIAL_PRODUCTS, LOOKBOOK } from '../data/store';
-import { loadCatalogue, vkey, DEFAULT_ZONES, supabase } from '../lib/supabase';
+import { loadCatalogue, vkey, DEFAULT_ZONES, DEFAULT_PROMOS, supabase } from '../lib/supabase';
 import ProductModal from '../components/ProductModal';
 import CheckoutForm from '../components/CheckoutForm';
 import AdminDashboard from '../components/AdminDashboard';
@@ -27,9 +27,7 @@ export default function Home() {
   const [selectedCategory, setSelectedCategory] = useState<'all' | Category>('all');
   
   // États Promo
-  const [promoCodes, setPromoCodes] = useState<PromoCode[]>([
-    { code: "VISION2026", percent: 10 }
-  ]);
+  const [promoCodes, setPromoCodes] = useState<PromoCode[]>(DEFAULT_PROMOS);
   const [appliedPromo, setAppliedPromo] = useState<PromoCode | null>(null);
   const [promoInput, setPromoInput] = useState("");
   const [promoMessage, setPromoMessage] = useState("");
@@ -47,20 +45,20 @@ export default function Home() {
 
   // Catalogue + stock réels (base Supabase), repli sur le catalogue intégré si indisponible
   const reloadCatalogue = async () => {
-    const { products: p, zones: z } = await loadCatalogue();
+    const { products: p, zones: z, promos } = await loadCatalogue();
     setProducts(p);
     setZones(z);
+    setPromoCodes(promos);
   };
 
   // --- SAUVEGARDE & LOGIQUE ---
   useEffect(() => {
     const savedCart = localStorage.getItem('be-cart');
-    const savedPromos = localStorage.getItem('be-promos');
     
     try { localStorage.removeItem('be-stock-v22'); } catch {}
     reloadCatalogue();
     if (savedCart) setCart(JSON.parse(savedCart));
-    if (savedPromos) setPromoCodes(JSON.parse(savedPromos));
+    try { localStorage.removeItem('be-promos'); } catch {}
 
     const fetchRealViews = async () => {
       try {
@@ -83,7 +81,6 @@ export default function Home() {
   }, []);
 
   useEffect(() => { if (isLoaded) localStorage.setItem('be-cart', JSON.stringify(cart)); }, [cart, isLoaded]);
-  useEffect(() => { if (isLoaded) localStorage.setItem('be-promos', JSON.stringify(promoCodes)); }, [promoCodes, isLoaded]);
 
   const filteredProducts = selectedCategory === 'all' ? products : products.filter(p => p.category === selectedCategory);
 
@@ -109,17 +106,17 @@ export default function Home() {
   };
 
   const cartSubTotal = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
-  const PROMO_MIN = 25000;
-  const discountAmount = appliedPromo && cartSubTotal >= PROMO_MIN ? (cartSubTotal * appliedPromo.percent) / 100 : 0;
+  const promoOk = (p: PromoCode | null) => !!p && cartSubTotal >= p.minAmount && (!p.endsAt || new Date(p.endsAt) > new Date());
+  const discountAmount = appliedPromo && promoOk(appliedPromo) ? Math.floor((cartSubTotal * appliedPromo.percent) / 100) : 0;
   const cartFinalTotal = cartSubTotal - discountAmount;
   const cartCount = cart.reduce((count, item) => count + item.quantity, 0);
 
   const handleApplyPromo = () => {
     if (!promoInput) return;
-    const found = promoCodes.find(p => p.code === promoInput.toUpperCase().trim());
+    const found = promoCodes.find(p => p.code === promoInput.toUpperCase().trim() && (!p.endsAt || new Date(p.endsAt) > new Date()));
     if (found) {
         setAppliedPromo(found);
-        setPromoMessage(cartSubTotal >= PROMO_MIN ? `Code ${found.code} appliqué (-${found.percent}%)` : `Code ${found.code} enregistré : la réduction s'applique dès ${PROMO_MIN.toLocaleString()} FCFA d'achat`);
+        setPromoMessage(cartSubTotal >= found.minAmount ? `Code ${found.code} appliqué (-${found.percent}%)` : `Code ${found.code} enregistré : la réduction s'applique dès ${found.minAmount.toLocaleString()} FCFA d'achat`);
         setPromoInput("");
     } else {
         setPromoMessage("Code invalide ❌");
@@ -138,7 +135,7 @@ export default function Home() {
         cart={cart} 
         total={cartFinalTotal} 
         subtotal={cartSubTotal}
-        promoPercent={appliedPromo && cartSubTotal >= PROMO_MIN ? appliedPromo.percent : 0}
+        promoCode={appliedPromo && promoOk(appliedPromo) ? appliedPromo.code : ''}
         zones={zones}
         onClose={() => setIsCheckoutOpen(false)} 
         onSuccess={() => { setCart([]); setAppliedPromo(null); setIsCheckoutOpen(false); reloadCatalogue(); }} 
@@ -152,7 +149,6 @@ export default function Home() {
         reload={reloadCatalogue}
         views={siteViews}
         promoCodes={promoCodes}
-        setPromoCodes={setPromoCodes}
       />
       
       <ChatBot products={products} zones={zones} onOpenProduct={(id, color) => { const pr = products.find(x => x.id === id); if (!pr) return; if (color) setCardColor(prev => ({ ...prev, [id]: color })); setSelectedProduct(pr); }} />
@@ -165,6 +161,7 @@ export default function Home() {
                   {[0, 1, 2].map(j => (
                     <React.Fragment key={j}>
                       {noel && <><span className="px-8">🎄 Joyeuses fêtes de fin d'année</span><span>•</span></>}
+                      {noel && <><span className="px-8">🎁 Code NOEL : -10% dès 15.000fr jusqu'au 31 décembre</span><span>•</span></>}
                       <span className="px-8">⚡ Profitez de 10% de réduction dès 25.000fr d'achat</span>
                       <span>•</span>
                       <span className="px-8">🚚 Livraison gratuite pour les commandes de plus de 20.000fr</span>
@@ -245,7 +242,7 @@ export default function Home() {
                         type="text" 
                         value={promoInput}
                         onChange={(e) => setPromoInput(e.target.value)}
-                        placeholder="Ex: VISION2026"
+                        placeholder={noel ? "Ex: NOEL" : "Ex: VISION2026"}
                         className="flex-1 border p-2 rounded-lg text-sm uppercase font-bold focus:outline-none focus:border-blue-600"
                         disabled={!!appliedPromo}
                       />

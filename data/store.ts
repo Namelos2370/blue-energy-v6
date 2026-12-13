@@ -6,6 +6,8 @@ export type DeliveryZone = { city: string; fee: number };
 export type PromoCode = {
   code: string;
   percent: number;
+  minAmount: number;
+  endsAt?: string | null;
 };
 
 export type Product = {

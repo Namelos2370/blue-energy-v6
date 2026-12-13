@@ -12,13 +12,12 @@ interface AdminProps {
   reload: () => Promise<void> | void;
   views: number;
   promoCodes: PromoCode[];
-  setPromoCodes: React.Dispatch<React.SetStateAction<PromoCode[]>>;
 }
 
 type Order = { id: number; created_at: string; customer_name: string; phone: string; city: string; items: { title: string; qty: number; color: string; size: string }[]; total: number; status: string };
 type Tab = 'products' | 'orders' | 'delivery' | 'promos';
 
-export default function AdminDashboard({ isOpen, onClose, products, zones, reload, views, promoCodes, setPromoCodes }: AdminProps) {
+export default function AdminDashboard({ isOpen, onClose, products, zones, reload, views, promoCodes }: AdminProps) {
   const [authState, setAuthState] = useState<'checking' | 'out' | 'in'>('checking');
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,6 +29,8 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
   const [msg, setMsg] = useState("");
   const [newCode, setNewCode] = useState("");
   const [newPercent, setNewPercent] = useState(10);
+  const [newMin, setNewMin] = useState(0);
+  const [newEnd, setNewEnd] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [np, setNp] = useState({ title: "", price: 0, category: "t-shirt", tag: "Nouveau", image: "", colors: "", sizes: "S, M, L, XL", qty: 5, desc: "" });
   const [zoneCity, setZoneCity] = useState("");
@@ -104,12 +105,12 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
 
   const addZone = () => zoneCity && run(supabase.from('be_delivery_zones').upsert({ city: zoneCity.trim(), fee: Number(zoneFee), sort: zones.length }), "Ville enregistrée ✓").then(() => setZoneCity(""));
 
-  const handleAddPromo = () => {
-    if (!newCode) return;
+  const handleAddPromo = async () => {
     const code = newCode.toUpperCase().trim();
-    if (promoCodes.find(p => p.code === code)) return alert("Ce code existe déjà !");
-    setPromoCodes(prev => [...prev, { code, percent: Number(newPercent) }]);
-    setNewCode(""); setNewPercent(10);
+    if (!code) return;
+    if (promoCodes.find(p => p.code === code)) return flash("Ce code existe déjà");
+    await run(supabase.from('be_promos').insert({ code, percent: Number(newPercent), min_amount: Number(newMin), ends_at: newEnd ? new Date(newEnd + 'T23:59:59+01:00').toISOString() : null }), "Code ajouté ✓");
+    setNewCode(""); setNewPercent(10); setNewMin(0); setNewEnd("");
   };
 
   // --- CONNEXION ---
@@ -264,16 +265,18 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
 
           {activeTab === 'promos' && (
             <div className="space-y-4">
-              <div className="bg-white p-4 rounded-xl border border-gray-100 flex gap-3 flex-wrap">
+              <div className="bg-white p-4 rounded-xl border border-gray-100 flex gap-3 flex-wrap items-center">
                 <input type="text" placeholder="Code (ex: VIP2026)" className="flex-1 min-w-40 border-2 border-gray-200 rounded-lg p-3 font-bold uppercase focus:border-blue-600 outline-none" value={newCode} onChange={(e) => setNewCode(e.target.value)} />
-                <div className="flex items-center gap-1 bg-gray-100 rounded-lg px-3">- <input type="number" className="w-12 bg-transparent font-bold outline-none text-center" value={newPercent} onChange={(e) => setNewPercent(Number(e.target.value))} /> %</div>
-                <button onClick={handleAddPromo} className="bg-[#0A1128] text-white px-6 rounded-lg font-bold">AJOUTER</button>
+                <div className="flex items-center gap-1 bg-gray-100 rounded-lg px-3 py-2">- <input type="number" className="w-12 bg-transparent font-bold outline-none text-center" value={newPercent} onChange={(e) => setNewPercent(Number(e.target.value))} /> %</div>
+                <div className="flex items-center gap-1 bg-gray-100 rounded-lg px-3 py-2 text-sm">dès <input type="number" className="w-20 bg-transparent font-bold outline-none text-center" value={newMin} onChange={(e) => setNewMin(Number(e.target.value))} /> FCFA</div>
+                <div className="flex items-center gap-1 bg-gray-100 rounded-lg px-3 py-2 text-sm">jusqu'au <input type="date" className="bg-transparent font-bold outline-none" value={newEnd} onChange={(e) => setNewEnd(e.target.value)} /></div>
+                <button onClick={handleAddPromo} className="bg-[#0A1128] text-white px-6 py-3 rounded-lg font-bold">AJOUTER</button>
               </div>
-              <p className="text-xs text-gray-400">Seul le code à -10 % (dès 25.000 FCFA) est appliqué automatiquement à la commande enregistrée ; les autres sont à confirmer par WhatsApp.</p>
+              <p className="text-xs text-gray-400">Les codes sont vérifiés par le serveur à chaque commande : seuil, pourcentage et date de fin sont respectés automatiquement.</p>
               {promoCodes.map((promo) => (
                 <div key={promo.code} className="bg-white p-4 rounded-xl flex justify-between items-center border border-gray-100">
-                  <div><span className="font-black text-lg">{promo.code}</span> <span className="text-green-600 font-bold">-{promo.percent}%</span></div>
-                  <button onClick={() => setPromoCodes(prev => prev.filter(p => p.code !== promo.code))} className="text-gray-300 hover:text-red-500"><Trash2 size={20} /></button>
+                  <div><span className="font-black text-lg">{promo.code}</span> <span className="text-green-600 font-bold">-{promo.percent}%</span> <span className="text-sm text-gray-500">dès {promo.minAmount.toLocaleString()} FCFA{promo.endsAt ? ` · jusqu'au ${new Date(promo.endsAt).toLocaleDateString('fr-FR')}` : ''}</span></div>
+                  <button onClick={() => run(supabase.from('be_promos').delete().eq('code', promo.code), "Code supprimé")} className="text-gray-300 hover:text-red-500"><Trash2 size={20} /></button>
                 </div>
               ))}
             </div>

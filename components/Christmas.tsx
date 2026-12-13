@@ -103,7 +103,7 @@ export function GiftIdeas({ products, onOpen }: { products: Product[]; onOpen: (
         <div className="text-center mb-10">
           <div className="inline-flex items-center gap-2 text-red-600 font-black text-xs tracking-widest uppercase mb-2"><Gift size={16} /> Idées cadeaux</div>
           <h2 className="text-4xl font-black tracking-tight text-[#0A1128] mb-2">OFFREZ DU STYLE CE NOËL</h2>
-          <p className="text-gray-500 font-medium">Livraison offerte dès 20.000 FCFA, et -10 % dès 25.000 FCFA avec le code VISION2026.</p>
+          <p className="text-gray-500 font-medium">Code NOEL : -10 % dès 15.000 FCFA jusqu'au 31 décembre. Livraison offerte dès 20.000 FCFA.</p>
         </div>
         <div className="grid sm:grid-cols-3 gap-6">
           {shown.map(({ label, sub, pick }) => (
