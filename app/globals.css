@@ -32,3 +32,8 @@ body {
 /* Bandeau promo défilant */
 @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 .animate-marquee { animation: marquee 40s linear infinite; width: max-content; }
+
+/* Mode Noël */
+@keyframes noel-twinkle { 0%, 100% { opacity: 1; box-shadow: 0 0 8px 2px currentColor; } 50% { opacity: .35; box-shadow: 0 0 2px 0 currentColor; } }
+.noel-light { animation: noel-twinkle 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .noel-light { animation: none; } }
