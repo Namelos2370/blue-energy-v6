@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { Product, DeliveryZone, INITIAL_PRODUCTS } from '../data/store';
+import { Product, DeliveryZone, PromoCode, INITIAL_PRODUCTS } from '../data/store';
 
 // Clés publiques (anon) : la sécurité repose sur les règles RLS côté base.
 const URL = 'https://xhsybovyqpgqlsfmutla.supabase.co';
@@ -16,17 +16,23 @@ export const DEFAULT_ZONES: DeliveryZone[] = [
   { city: 'Autre ville (à confirmer)', fee: 0 },
 ];
 
+export const DEFAULT_PROMOS: PromoCode[] = [
+  { code: 'VISION2026', percent: 10, minAmount: 25000 },
+  { code: 'NOEL', percent: 10, minAmount: 15000, endsAt: '2026-12-31T23:59:59+01:00' },
+];
+
 type ProductRow = { id: number; active: boolean; data: Omit<Product, 'id' | 'stock' | 'variantStock'> };
 type StockRow = { product_id: number; color: string; size: string; qty: number };
 
 export const vkey = (color: string, size: string) => `${color}|${size}`;
 
-export async function loadCatalogue(): Promise<{ products: Product[]; zones: DeliveryZone[]; live: boolean }> {
+export async function loadCatalogue(): Promise<{ products: Product[]; zones: DeliveryZone[]; promos: PromoCode[]; live: boolean }> {
   try {
-    const [p, s, z] = await Promise.all([
+    const [p, s, z, pr] = await Promise.all([
       supabase.from('be_products').select('id,active,data').order('sort'),
       supabase.from('be_stock').select('product_id,color,size,qty'),
       supabase.from('be_delivery_zones').select('city,fee').order('sort'),
+      supabase.from('be_promos').select('code,percent,min_amount,ends_at,active'),
     ]);
     if (p.error || s.error || !p.data || p.data.length === 0) throw p.error ?? s.error ?? new Error('vide');
     const stock = (s.data ?? []) as StockRow[];
@@ -37,8 +43,9 @@ export async function loadCatalogue(): Promise<{ products: Product[]; zones: Del
       return { ...row.data, id: row.id, stock: total, variantStock, colorImages: row.data.colorImages ?? undefined } as Product;
     });
     const zones = !z.error && z.data && z.data.length ? (z.data as DeliveryZone[]) : DEFAULT_ZONES;
-    return { products, zones, live: true };
+    const promos: PromoCode[] = !pr.error && pr.data ? (pr.data as { code: string; percent: number; min_amount: number; ends_at: string | null; active: boolean }[]).filter(x => x.active).map(x => ({ code: x.code, percent: x.percent, minAmount: x.min_amount, endsAt: x.ends_at })) : DEFAULT_PROMOS;
+    return { products, zones, promos, live: true };
   } catch {
-    return { products: INITIAL_PRODUCTS, zones: DEFAULT_ZONES, live: false };
+    return { products: INITIAL_PRODUCTS, zones: DEFAULT_ZONES, promos: DEFAULT_PROMOS, live: false };
   }
 }

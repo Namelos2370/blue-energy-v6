@@ -86,7 +86,7 @@ export async function answer(input: string, products: Product[], zones: Delivery
     if (amount >= 1000) {
       const ok = products.filter(p => p.price <= amount && p.stock > 0).sort((x, y) => y.price - x.price);
       if (!ok.length) return { text: `Notre article le plus accessible est à ${fmt(Math.min(...products.map(p => p.price)))}.` };
-      return { text: `Avec ${fmt(amount)}, vous pouvez prendre : ${ok.map(p => `${p.title} (${fmt(p.price)})`).join(', ')}.${amount >= 25000 ? ' Dès 25.000 FCFA, -10 % avec le code VISION2026 !' : ''}`, actions: ok.slice(0, 4).map(p => ({ label: p.title, productId: p.id })) };
+      return { text: `Avec ${fmt(amount)}, vous pouvez prendre : ${ok.map(p => `${p.title} (${fmt(p.price)})`).join(', ')}.${amount >= 15000 ? ' Code NOEL : -10 % dès 15.000 FCFA jusqu\'au 31 décembre !' : ''}`, actions: ok.slice(0, 4).map(p => ({ label: p.title, productId: p.id })) };
     }
   }
 
@@ -94,7 +94,7 @@ export async function answer(input: string, products: Product[], zones: Delivery
   if (/cadeau|noel|fetes|offrir/.test(t)) {
     const ok = products.filter(p => p.stock > 0).sort((x, y) => x.price - y.price);
     const pick = [ok.find(p => p.price <= 7000), ok.filter(p => p.price > 7000 && p.price <= 10000).pop(), ok.filter(p => p.price > 10000).pop()].filter(Boolean) as Product[];
-    return { text: `Pour offrir un cadeau Blue Energy : ${pick.map(p => `${p.title} (${fmt(p.price)})`).join(', ')}. Livraison offerte dès 20.000 FCFA et -10 % dès 25.000 FCFA avec le code VISION2026. Joyeuses fêtes ! 🎄`, actions: pick.map(p => ({ label: p.title, productId: p.id })) };
+    return { text: `Pour offrir un cadeau Blue Energy : ${pick.map(p => `${p.title} (${fmt(p.price)})`).join(', ')}. Code NOEL : -10 % dès 15.000 FCFA jusqu'au 31 décembre, livraison offerte dès 20.000 FCFA. Joyeuses fêtes ! 🎄`, actions: pick.map(p => ({ label: p.title, productId: p.id })) };
   }
 
   // Livraison par ville
@@ -114,10 +114,10 @@ export async function answer(input: string, products: Product[], zones: Delivery
     if (ps.length) return { text: `En ${color}, nous avons : ${ps.map(p => p.title).join(', ')}.`, actions: ps.slice(0, 4).map(p => ({ label: p.title, productId: p.id, color })) };
   }
   if (/prix|combien|tarif|cout|catalogue|collection|nouveau|nouveaute|quoi/.test(t))
-    return { text: products.map(p => `• ${p.title} : ${fmt(p.price)}`).join('\n') + '\nCode VISION2026 : -10 % dès 25.000 FCFA.', actions: products.slice(0, 4).map(p => ({ label: p.title, productId: p.id })) };
+    return { text: products.map(p => `• ${p.title} : ${fmt(p.price)}`).join('\n') + '\nCode NOEL : -10 % dès 15.000 FCFA (jusqu\'au 31/12) ou VISION2026 : -10 % dès 25.000 FCFA.', actions: products.slice(0, 4).map(p => ({ label: p.title, productId: p.id })) };
   if (/couleur|coloris/.test(t)) return { text: products.map(p => `• ${p.title} : ${p.colors.join(', ')}`).join('\n') };
 
-  if (/promo|reduc|code|remise/.test(t)) return { text: "Code VISION2026 : -10 % dès 25.000 FCFA d'achat, à saisir dans le panier. Livraison offerte dès 20.000 FCFA." };
+  if (/promo|reduc|code|remise/.test(t)) return { text: "Code NOEL : -10 % dès 15.000 FCFA d'achat, valable jusqu'au 31 décembre. Code VISION2026 : -10 % dès 25.000 FCFA. À saisir dans le panier. Livraison offerte dès 20.000 FCFA." };
   if (/qualite|tissu|matiere|gsm|lavage|broderie/.test(t)) return { text: "Molleton lourd gratté pour les hoodies et ensembles, coton jersey pour les T-shirts, broderie haute définition Blue Energy. Les pièces gardent leur forme et leurs couleurs au lavage." };
   if (/paiement|payer|momo|mobile money|orange|cash|espece/.test(t)) return { text: "Vous passez commande sur le site, nous confirmons par WhatsApp, et vous payez à la livraison ou par Mobile Money selon l'accord avec l'équipe. Le paiement en ligne automatique arrive bientôt." };
   if (/retour|echange|rembours/.test(t)) return { text: "Un souci de taille ? Contactez-nous sur WhatsApp dans les 48 h après réception pour organiser un échange selon disponibilité." };

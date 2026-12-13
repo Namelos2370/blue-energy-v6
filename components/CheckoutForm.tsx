@@ -8,14 +8,14 @@ interface CheckoutProps {
   cart: CartItem[];
   total: number;
   subtotal: number;
-  promoPercent: number;
+  promoCode: string;
   zones: DeliveryZone[];
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
 }
 
-export default function CheckoutForm({ cart, total, subtotal, promoPercent, zones, isOpen, onClose, onSuccess }: CheckoutProps) {
+export default function CheckoutForm({ cart, total, subtotal, promoCode, zones, isOpen, onClose, onSuccess }: CheckoutProps) {
   const [city, setCity] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -41,7 +41,7 @@ export default function CheckoutForm({ cart, total, subtotal, promoPercent, zone
       const { data, error: err } = await supabase.rpc('be_place_order', {
         p_name: name, p_phone: phone, p_city: city,
         p_items: cart.map(i => ({ id: i.id, qty: i.quantity, color: i.selectedColor, size: i.selectedSize })),
-        p_discount_percent: promoPercent,
+        p_code: promoCode || null,
       });
       if (err) throw err;
       orderId = data.order_id; finalTotal = data.total; finalFee = data.delivery_fee;
