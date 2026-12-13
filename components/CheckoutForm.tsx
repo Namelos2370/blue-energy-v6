@@ -113,7 +113,7 @@ export default function CheckoutForm({ cart, total, subtotal, promoCode, zones, 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-bold text-gray-500 mb-1">Nom complet</label>
-            <input name="name" required placeholder="ex: Gabriel Fokou" className="w-full p-3 bg-gray-50 rounded-xl border border-gray-200 font-bold focus:ring-2 ring-blue-500 outline-none" />
+            <input name="name" required placeholder="Votre nom et prénom" className="w-full p-3 bg-gray-50 rounded-xl border border-gray-200 font-bold focus:ring-2 ring-blue-500 outline-none" />
           </div>
           
           <div className="grid grid-cols-2 gap-4">
@@ -126,7 +126,7 @@ export default function CheckoutForm({ cart, total, subtotal, promoCode, zones, 
              </div>
              <div>
                 <label className="block text-sm font-bold text-gray-500 mb-1">Téléphone</label>
-                <input name="phone" type="tel" required placeholder="ex: 658..." className="w-full p-3 bg-gray-50 rounded-xl border border-gray-200 font-bold focus:ring-2 ring-blue-500 outline-none" />
+                <input name="phone" type="tel" required placeholder="Votre numéro WhatsApp" className="w-full p-3 bg-gray-50 rounded-xl border border-gray-200 font-bold focus:ring-2 ring-blue-500 outline-none" />
              </div>
           </div>
 
