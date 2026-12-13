@@ -39,6 +39,7 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
   const [newEnd, setNewEnd] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [np, setNp] = useState({ title: "", price: 0, category: "t-shirt", tag: "Nouveau", image: "", colors: "", sizes: "S, M, L, XL", qty: 5, desc: "" });
+  const [editRef, setEditRef] = useState<{ old: string; code: string; name: string; phone: string } | null>(null);
   const [refName, setRefName] = useState("");
   const [refPhone, setRefPhone] = useState("");
   const [zoneCity, setZoneCity] = useState("");
@@ -327,10 +328,29 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
                 <h3 className="font-black mb-2">Parrains</h3>
                 {refCodes.length === 0 && <p className="text-sm text-gray-400">Aucun code de parrainage pour l'instant (créé à la 1re commande de chaque client, ou à la main ci-dessus).</p>}
                 {refCodes.map(c => (
-                  <div key={c.code} className="bg-white p-3 rounded-xl border border-gray-100 flex justify-between items-center mb-2">
+                  editRef?.old === c.code ? (
+                    <div key={c.code} className="bg-white p-3 rounded-xl border-2 border-blue-300 mb-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input value={editRef.code} onChange={e => setEditRef({ ...editRef, code: e.target.value })} placeholder="Code" className="w-full p-2 bg-gray-50 rounded-lg border border-gray-200 text-sm font-black uppercase" />
+                      <input value={editRef.name} onChange={e => setEditRef({ ...editRef, name: e.target.value })} placeholder="Nom" className="w-full p-2 bg-gray-50 rounded-lg border border-gray-200 text-sm" />
+                      <input value={editRef.phone} onChange={e => setEditRef({ ...editRef, phone: e.target.value })} type="tel" placeholder="Téléphone" className="w-full p-2 bg-gray-50 rounded-lg border border-gray-200 text-sm" />
+                      <div className="flex gap-2">
+                        <button onClick={async () => {
+                          const { data, error } = await supabase.rpc('be_admin_update_referral', { p_old: editRef.old, p_new: editRef.code, p_name: editRef.name, p_phone: editRef.phone });
+                          if (error) return flash(error.message);
+                          flash(`Code modifié : ${data} ✓`); setEditRef(null); loadReferral();
+                        }} className="flex-1 bg-blue-600 text-white text-sm font-bold px-4 py-3 rounded-lg">Enregistrer</button>
+                        <button onClick={() => setEditRef(null)} className="bg-gray-200 text-sm font-bold px-4 py-3 rounded-lg">Annuler</button>
+                      </div>
+                    </div>
+                  ) : (
+                  <div key={c.code} className="bg-white p-3 rounded-xl border border-gray-100 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-2">
                     <div><span className="font-black">{c.code}</span> <span className="text-sm text-gray-500">· {c.name} · {c.phone}</span></div>
-                    <span className="text-sm font-bold">{refCounts[c.code] ?? 0} ami(s) livré(s) · {c.claims} récompense(s) réclamée(s)</span>
+                    <div className="flex items-center gap-3">
+                      <span className="text-sm font-bold">{refCounts[c.code] ?? 0} ami(s) livré(s) · {c.claims} récompense(s) réclamée(s)</span>
+                      <button onClick={() => setEditRef({ old: c.code, code: c.code, name: c.name, phone: c.phone })} className="bg-gray-100 text-sm font-bold px-3 py-2 rounded-lg whitespace-nowrap">✏️ Modifier</button>
+                    </div>
                   </div>
+                  )
                 ))}
               </div>
               <p className="text-xs text-gray-400">Un filleul compte quand sa commande passe en « Livrée » dans l'onglet Commandes. À 3 amis livrés, le parrain réclame sa récompense sur le site. Les réductions -15 % sont générées automatiquement ; les cadeaux mystère apparaissent ici.</p>
