@@ -262,7 +262,7 @@ export default function Home() {
                         type="text" 
                         value={promoInput}
                         onChange={(e) => setPromoInput(e.target.value)}
-                        placeholder={noel ? "Ex: NOEL" : "Ex: VISION2026"}
+                        placeholder="Entrez votre code"
                         className="flex-1 border p-2 rounded-lg text-sm uppercase font-bold focus:outline-none focus:border-blue-600"
                         disabled={!!appliedPromo}
                       />
