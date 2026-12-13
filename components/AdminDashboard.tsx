@@ -39,6 +39,8 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
   const [newEnd, setNewEnd] = useState("");
   const [showAdd, setShowAdd] = useState(false);
   const [np, setNp] = useState({ title: "", price: 0, category: "t-shirt", tag: "Nouveau", image: "", colors: "", sizes: "S, M, L, XL", qty: 5, desc: "" });
+  const [refName, setRefName] = useState("");
+  const [refPhone, setRefPhone] = useState("");
   const [zoneCity, setZoneCity] = useState("");
   const [zoneFee, setZoneFee] = useState(0);
 
@@ -308,9 +310,22 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
                   );
                 })}
               </div>
+              <div className="bg-white p-3 rounded-xl border border-blue-100">
+                <h3 className="font-black mb-2">➕ Créer un code de parrainage</h3>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input value={refName} onChange={e => setRefName(e.target.value)} placeholder="Nom du parrain" className="flex-1 p-2 bg-gray-50 rounded-lg border border-gray-200 text-sm" />
+                  <input value={refPhone} onChange={e => setRefPhone(e.target.value)} type="tel" placeholder="Téléphone" className="flex-1 p-2 bg-gray-50 rounded-lg border border-gray-200 text-sm" />
+                  <button onClick={async () => {
+                    const { data, error } = await supabase.rpc('be_admin_create_referral', { p_name: refName, p_phone: refPhone });
+                    if (error) return flash(error.message);
+                    flash(`Code : ${data} ✓`); setRefName(""); setRefPhone(""); loadReferral();
+                  }} className="bg-blue-600 text-white text-sm font-bold px-4 py-2 rounded-lg">Créer</button>
+                </div>
+                <p className="text-xs text-gray-400 mt-2">Si ce numéro a déjà un code, il est simplement réaffiché.</p>
+              </div>
               <div>
                 <h3 className="font-black mb-2">Parrains</h3>
-                {refCodes.length === 0 && <p className="text-sm text-gray-400">Aucun code de parrainage pour l'instant (créé à la 1re commande de chaque client).</p>}
+                {refCodes.length === 0 && <p className="text-sm text-gray-400">Aucun code de parrainage pour l'instant (créé à la 1re commande de chaque client, ou à la main ci-dessus).</p>}
                 {refCodes.map(c => (
                   <div key={c.code} className="bg-white p-3 rounded-xl border border-gray-100 flex justify-between items-center mb-2">
                     <div><span className="font-black">{c.code}</span> <span className="text-sm text-gray-500">· {c.name} · {c.phone}</span></div>
