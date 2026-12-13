@@ -90,6 +90,13 @@ export async function answer(input: string, products: Product[], zones: Delivery
     }
   }
 
+  // Idées cadeaux (Noël)
+  if (/cadeau|noel|fetes|offrir/.test(t)) {
+    const ok = products.filter(p => p.stock > 0).sort((x, y) => x.price - y.price);
+    const pick = [ok.find(p => p.price <= 7000), ok.filter(p => p.price > 7000 && p.price <= 10000).pop(), ok.filter(p => p.price > 10000).pop()].filter(Boolean) as Product[];
+    return { text: `Pour offrir un cadeau Blue Energy : ${pick.map(p => `${p.title} (${fmt(p.price)})`).join(', ')}. Livraison offerte dès 20.000 FCFA et -10 % dès 25.000 FCFA avec le code VISION2026. Joyeuses fêtes ! 🎄`, actions: pick.map(p => ({ label: p.title, productId: p.id })) };
+  }
+
   // Livraison par ville
   if (/livraison|livrer|delai|expedi|recevoir|frais/.test(t)) {
     const z = zones.find(zz => t.includes(norm(zz.city.split(' ')[0])));
