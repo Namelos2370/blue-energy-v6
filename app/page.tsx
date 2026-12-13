@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   ShoppingBag, ArrowRight, Menu, X, Trash2, CheckCircle, 
   Plus, Lock, Tag 
@@ -105,6 +105,16 @@ export default function Home() {
     setCart(prev => prev.filter((_, index) => index !== indexToRemove));
   };
 
+  // Lien partagé d'un article : /?article=ID ouvre directement la fiche
+  const articleOpened = useRef(false);
+  useEffect(() => {
+    if (articleOpened.current || !isLoaded) return;
+    const id = new URLSearchParams(window.location.search).get('article');
+    if (!id) { articleOpened.current = true; return; }
+    const pr = products.find(x => String(x.id) === id);
+    if (pr) { articleOpened.current = true; setSelectedProduct(pr); }
+  }, [products, isLoaded]);
+
   const cartSubTotal = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
   const promoOk = (p: PromoCode | null) => !!p && cartSubTotal >= p.minAmount && (!p.endsAt || new Date(p.endsAt) > new Date());
   const discountAmount = appliedPromo && promoOk(appliedPromo) ? Math.floor((cartSubTotal * appliedPromo.percent) / 100) : 0;
@@ -176,8 +186,18 @@ export default function Home() {
       <nav className="fixed w-full top-8 bg-white/90 backdrop-blur-md z-50 border-b border-gray-100 transition-all">
         <div className="max-w-7xl mx-auto px-4 h-20 flex items-center justify-between">
           <div className="flex items-center gap-3 cursor-pointer group">
-            <div className="relative w-10 h-10 shadow-md rounded-full overflow-hidden group-hover:scale-110 transition duration-300">
-               <Image src="/logo.jpeg" alt="Logo" fill className="object-cover" />
+            <div className="relative w-10 h-10 shrink-0">
+              <div className="relative w-10 h-10 shadow-md rounded-full overflow-hidden group-hover:scale-110 transition duration-300">
+                 <Image src="/logo.jpeg" alt="Logo" fill className="object-cover" />
+              </div>
+              {noel && (
+                <svg aria-hidden viewBox="0 0 64 56" className="absolute -top-2.5 -left-2 w-9 h-8 -rotate-12 pointer-events-none drop-shadow">
+                  <path d="M8 40 C14 14 30 6 46 8 C44 18 50 30 58 40 Z" fill="#d61e2d" />
+                  <path d="M46 8 C44 18 50 30 58 40 L50 40 C46 28 42 18 46 8Z" fill="#b01427" />
+                  <rect x="4" y="36" width="58" height="12" rx="6" fill="#fff" />
+                  <circle cx="46" cy="8" r="6" fill="#fff" />
+                </svg>
+              )}
             </div>
             <span className="font-extrabold text-xl tracking-tight text-slate-900">BLUE ENERGY</span>
           </div>
