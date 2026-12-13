@@ -97,6 +97,10 @@ export async function answer(input: string, products: Product[], zones: Delivery
     return { text: `Pour offrir un cadeau Blue Energy : ${pick.map(p => `${p.title} (${fmt(p.price)})`).join(', ')}. Code NOEL : -10 % dès 15.000 FCFA jusqu'au 31 décembre, livraison offerte dès 20.000 FCFA. Joyeuses fêtes ! 🎄`, actions: pick.map(p => ({ label: p.title, productId: p.id })) };
   }
 
+  // Parrainage
+  if (/parrain|filleul|ami(s)? (qui|qu)|recompense|cadeau mystere/.test(t))
+    return { text: "Parrainage Blue Energy : après votre première commande, vous recevez votre code personnel. Vos amis ont -10 % sur leur première commande avec ce code. Dès 3 amis livrés, vous choisissez -15 % sur votre prochaine commande ou un cadeau mystère 🎁. Suivez votre progression dans la section Parrainage du site." };
+
   // Livraison par ville
   if (/livraison|livrer|delai|expedi|recevoir|frais/.test(t)) {
     const z = zones.find(zz => t.includes(norm(zz.city.split(' ')[0])));

@@ -1,7 +1,7 @@
 "use client";
 import React, { useCallback, useEffect, useState } from 'react';
-import { X, Eye, Package, Tag, Trash2, Plus, Lock, Search, ClipboardList, Truck, LogOut } from 'lucide-react';
-import { Product, PromoCode, DeliveryZone } from '../data/store';
+import { X, Eye, Package, Tag, Trash2, Plus, Lock, Search, ClipboardList, Truck, LogOut, Gift } from 'lucide-react';
+import { Product, DeliveryZone } from '../data/store';
 import { supabase, vkey } from '../lib/supabase';
 
 interface AdminProps {
@@ -11,13 +11,15 @@ interface AdminProps {
   zones: DeliveryZone[];
   reload: () => Promise<void> | void;
   views: number;
-  promoCodes: PromoCode[];
 }
 
-type Order = { id: number; created_at: string; customer_name: string; phone: string; city: string; items: { title: string; qty: number; color: string; size: string }[]; total: number; status: string };
-type Tab = 'products' | 'orders' | 'delivery' | 'promos';
+type Order = { referral_code: string | null; id: number; created_at: string; customer_name: string; phone: string; city: string; items: { title: string; qty: number; color: string; size: string }[]; total: number; status: string };
+type Tab = 'products' | 'orders' | 'delivery' | 'promos' | 'referral';
+type PromoRow = { code: string; percent: number; min_amount: number; ends_at: string | null; max_uses: number | null; uses: number; active: boolean };
+type RefRow = { code: string; name: string; phone: string; claims: number };
+type RewardRow = { id: number; created_at: string; referral_code: string; choice: string; promo_code: string | null; status: string };
 
-export default function AdminDashboard({ isOpen, onClose, products, zones, reload, views, promoCodes }: AdminProps) {
+export default function AdminDashboard({ isOpen, onClose, products, zones, reload, views }: AdminProps) {
   const [authState, setAuthState] = useState<'checking' | 'out' | 'in'>('checking');
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,6 +28,10 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
   const [searchTerm, setSearchTerm] = useState("");
   const [openId, setOpenId] = useState<number | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [promoCodes, setPromoCodes] = useState<PromoRow[]>([]);
+  const [refCodes, setRefCodes] = useState<RefRow[]>([]);
+  const [rewards, setRewards] = useState<RewardRow[]>([]);
+  const [refCounts, setRefCounts] = useState<Record<string, number>>({});
   const [msg, setMsg] = useState("");
   const [newCode, setNewCode] = useState("");
   const [newPercent, setNewPercent] = useState(10);
@@ -51,7 +57,28 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
     const { data } = await supabase.from('be_orders').select('*').order('created_at', { ascending: false }).limit(100);
     setOrders((data ?? []) as Order[]);
   }, []);
-  useEffect(() => { if (authState === 'in' && activeTab === 'orders') loadOrders(); }, [authState, activeTab, loadOrders]);
+  const loadPromos = useCallback(async () => {
+    const { data } = await supabase.from('be_promos').select('*').order('code');
+    setPromoCodes((data ?? []) as PromoRow[]);
+  }, []);
+  const loadReferral = useCallback(async () => {
+    const [c, r, o] = await Promise.all([
+      supabase.from('be_referral_codes').select('code,name,phone,claims').order('created_at', { ascending: false }),
+      supabase.from('be_referral_rewards').select('*').order('created_at', { ascending: false }),
+      supabase.from('be_orders').select('referral_code,phone_norm,status').not('referral_code', 'is', null),
+    ]);
+    setRefCodes((c.data ?? []) as RefRow[]);
+    setRewards((r.data ?? []) as RewardRow[]);
+    const counts: Record<string, Set<string>> = {};
+    ((o.data ?? []) as { referral_code: string; phone_norm: string; status: string }[]).filter(x => x.status === 'livree').forEach(x => { (counts[x.referral_code] ??= new Set()).add(x.phone_norm); });
+    setRefCounts(Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, v.size])));
+  }, []);
+  useEffect(() => {
+    if (authState !== 'in') return;
+    if (activeTab === 'orders') loadOrders();
+    if (activeTab === 'promos') loadPromos();
+    if (activeTab === 'referral') loadReferral();
+  }, [authState, activeTab, loadOrders, loadPromos, loadReferral]);
 
   if (!isOpen) return null;
 
@@ -110,6 +137,7 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
     if (!code) return;
     if (promoCodes.find(p => p.code === code)) return flash("Ce code existe déjà");
     await run(supabase.from('be_promos').insert({ code, percent: Number(newPercent), min_amount: Number(newMin), ends_at: newEnd ? new Date(newEnd + 'T23:59:59+01:00').toISOString() : null }), "Code ajouté ✓");
+    loadPromos();
     setNewCode(""); setNewPercent(10); setNewMin(0); setNewEnd("");
   };
 
@@ -160,6 +188,7 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
           {tabBtn('orders', <ClipboardList size={16} />, 'Commandes')}
           {tabBtn('delivery', <Truck size={16} />, 'Livraison')}
           {tabBtn('promos', <Tag size={16} />, 'Promos')}
+          {tabBtn('referral', <Gift size={16} />, 'Parrainage')}
         </div>
 
         <div className="overflow-y-auto p-4 md:p-6 flex-grow bg-gray-50/50 space-y-4">
@@ -242,6 +271,7 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
                       <option value="nouvelle">Nouvelle</option><option value="confirmee">Confirmée</option><option value="livree">Livrée</option><option value="annulee">Annulée</option>
                     </select>
                   </div>
+                  {o.referral_code && <p className="text-xs text-blue-600 font-bold mb-1">Parrainé avec le code {o.referral_code} (-10 %)</p>}
                   <ul className="text-sm text-gray-600">{o.items.map((it, i) => <li key={i}>{it.qty}× {it.title} — {it.color} / {it.size}</li>)}</ul>
                   <p className="text-sm font-black mt-2">{o.total.toLocaleString()} FCFA <span className="font-normal text-gray-400">· {new Date(o.created_at).toLocaleString('fr-FR')}</span></p>
                 </div>
@@ -263,6 +293,35 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
             </div>
           )}
 
+          {activeTab === 'referral' && (
+            <div className="space-y-5">
+              <div>
+                <h3 className="font-black mb-2">🎁 Cadeaux mystère à préparer</h3>
+                {rewards.filter(r => r.choice === 'cadeau' && r.status === 'a_donner').length === 0 && <p className="text-sm text-gray-400">Aucun cadeau en attente.</p>}
+                {rewards.filter(r => r.choice === 'cadeau' && r.status === 'a_donner').map(r => {
+                  const rc = refCodes.find(c => c.code === r.referral_code);
+                  return (
+                    <div key={r.id} className="bg-white p-3 rounded-xl border border-orange-200 flex justify-between items-center gap-3 mb-2">
+                      <div><span className="font-black">{rc?.name ?? r.referral_code}</span> <span className="text-sm text-gray-500">· {rc ? <a className="text-blue-600" href={`tel:${rc.phone}`}>{rc.phone}</a> : ''} · code {r.referral_code} · {new Date(r.created_at).toLocaleDateString('fr-FR')}</span></div>
+                      <button onClick={async () => { await run(supabase.from('be_referral_rewards').update({ status: 'donne' }).eq('id', r.id), "Marqué comme donné ✓"); loadReferral(); }} className="bg-green-600 text-white text-sm font-bold px-3 py-2 rounded-lg whitespace-nowrap">Cadeau donné</button>
+                    </div>
+                  );
+                })}
+              </div>
+              <div>
+                <h3 className="font-black mb-2">Parrains</h3>
+                {refCodes.length === 0 && <p className="text-sm text-gray-400">Aucun code de parrainage pour l'instant (créé à la 1re commande de chaque client).</p>}
+                {refCodes.map(c => (
+                  <div key={c.code} className="bg-white p-3 rounded-xl border border-gray-100 flex justify-between items-center mb-2">
+                    <div><span className="font-black">{c.code}</span> <span className="text-sm text-gray-500">· {c.name} · {c.phone}</span></div>
+                    <span className="text-sm font-bold">{refCounts[c.code] ?? 0} ami(s) livré(s) · {c.claims} récompense(s) réclamée(s)</span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-gray-400">Un filleul compte quand sa commande passe en « Livrée » dans l'onglet Commandes. À 3 amis livrés, le parrain réclame sa récompense sur le site. Les réductions -15 % sont générées automatiquement ; les cadeaux mystère apparaissent ici.</p>
+            </div>
+          )}
+
           {activeTab === 'promos' && (
             <div className="space-y-4">
               <div className="bg-white p-4 rounded-xl border border-gray-100 flex gap-3 flex-wrap items-center">
@@ -272,11 +331,11 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
                 <div className="flex items-center gap-1 bg-gray-100 rounded-lg px-3 py-2 text-sm">jusqu'au <input type="date" className="bg-transparent font-bold outline-none" value={newEnd} onChange={(e) => setNewEnd(e.target.value)} /></div>
                 <button onClick={handleAddPromo} className="bg-[#0A1128] text-white px-6 py-3 rounded-lg font-bold">AJOUTER</button>
               </div>
-              <p className="text-xs text-gray-400">Les codes sont vérifiés par le serveur à chaque commande : seuil, pourcentage et date de fin sont respectés automatiquement.</p>
+              <p className="text-xs text-gray-400">Les codes ne sont visibles de personne sur le site : seul celui qui connaît le code peut l'utiliser. Le serveur vérifie seuil, pourcentage, date de fin et nombre d'utilisations.</p>
               {promoCodes.map((promo) => (
                 <div key={promo.code} className="bg-white p-4 rounded-xl flex justify-between items-center border border-gray-100">
-                  <div><span className="font-black text-lg">{promo.code}</span> <span className="text-green-600 font-bold">-{promo.percent}%</span> <span className="text-sm text-gray-500">dès {promo.minAmount.toLocaleString()} FCFA{promo.endsAt ? ` · jusqu'au ${new Date(promo.endsAt).toLocaleDateString('fr-FR')}` : ''}</span></div>
-                  <button onClick={() => run(supabase.from('be_promos').delete().eq('code', promo.code), "Code supprimé")} className="text-gray-300 hover:text-red-500"><Trash2 size={20} /></button>
+                  <div><span className="font-black text-lg">{promo.code}</span> <span className="text-green-600 font-bold">-{promo.percent}%</span> <span className="text-sm text-gray-500">dès {promo.min_amount.toLocaleString()} FCFA{promo.ends_at ? ` · jusqu'au ${new Date(promo.ends_at).toLocaleDateString('fr-FR')}` : ''}{promo.max_uses ? ` · ${promo.uses}/${promo.max_uses} utilisation` : ''}</span></div>
+                  <button onClick={async () => { await run(supabase.from('be_promos').delete().eq('code', promo.code), "Code supprimé"); loadPromos(); }} className="text-gray-300 hover:text-red-500"><Trash2 size={20} /></button>
                 </div>
               ))}
             </div>

@@ -19,6 +19,7 @@ export default function CheckoutForm({ cart, total, subtotal, promoCode, zones, 
   const [city, setCity] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [done, setDone] = useState<{ orderId: number | null; ref: string | null; note: string | null } | null>(null);
   if (!isOpen) return null;
 
   const zoneFee = zones.find(z => z.city === city)?.fee ?? 0;
@@ -37,6 +38,8 @@ export default function CheckoutForm({ cart, total, subtotal, promoCode, zones, 
     let orderId: number | null = null;
     let finalTotal = grandTotal;
     let finalFee = fee;
+    let ref: string | null = null;
+    let note: string | null = null;
     try {
       const { data, error: err } = await supabase.rpc('be_place_order', {
         p_name: name, p_phone: phone, p_city: city,
@@ -44,7 +47,7 @@ export default function CheckoutForm({ cart, total, subtotal, promoCode, zones, 
         p_code: promoCode || null,
       });
       if (err) throw err;
-      orderId = data.order_id; finalTotal = data.total; finalFee = data.delivery_fee;
+      orderId = data.order_id; finalTotal = data.total; finalFee = data.delivery_fee; ref = data.referral_code ?? null; note = data.code_note ?? null;
     } catch (ex: any) {
       const msg = String(ex?.message ?? '');
       if (msg.includes('Stock insuffisant')) {
@@ -68,8 +71,34 @@ export default function CheckoutForm({ cart, total, subtotal, promoCode, zones, 
     setBusy(false);
     setCity('');
     onSuccess();
-    onClose();
+    setDone({ orderId, ref, note });
   };
+
+  const closeAll = () => { setDone(null); onClose(); };
+
+  if (done) {
+    const shareText = done.ref ? `Je viens de commander chez Blue Energy 🔥 Utilise mon code de parrainage ${done.ref} pour avoir -10 % sur ta première commande : https://blue-energy-store.vercel.app` : '';
+    return (
+      <div className="fixed inset-0 z-[70] flex items-end md:items-center justify-center px-4 pb-4 md:pb-0">
+        <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={closeAll}></div>
+        <div className="relative bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl text-center">
+          <div className="text-5xl mb-2">✅</div>
+          <h2 className="text-2xl font-black mb-1">Commande envoyée !</h2>
+          <p className="text-gray-500 text-sm mb-4">{done.orderId ? `Commande n°${done.orderId}. ` : ''}Finalisez la confirmation dans WhatsApp si la conversation ne s'est pas ouverte.</p>
+          {done.note && <p className="text-sm bg-orange-50 text-orange-700 rounded-xl p-3 mb-4 font-medium">Code non appliqué : {done.note}.</p>}
+          {done.ref && (
+            <div className="bg-blue-50 rounded-2xl p-4 mb-4">
+              <p className="text-xs font-bold uppercase tracking-widest text-gray-500 mb-1">Votre code de parrainage</p>
+              <p className="text-3xl font-black text-[#0A1128] tracking-wider mb-2">{done.ref}</p>
+              <p className="text-sm text-gray-600 mb-3">Vos amis ont -10 % sur leur 1re commande. Dès 3 amis livrés, choisissez -15 % ou un cadeau mystère !</p>
+              <a href={`https://wa.me/?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 bg-green-500 hover:bg-green-600 text-white font-bold px-5 py-3 rounded-xl transition"><MessageCircle size={18} /> Partager sur WhatsApp</a>
+            </div>
+          )}
+          <button onClick={closeAll} className="w-full py-3 rounded-xl border-2 border-gray-200 font-bold hover:border-gray-400 transition">Fermer</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end md:items-center justify-center px-4 pb-4 md:pb-0">

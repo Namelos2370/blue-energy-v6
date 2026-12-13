@@ -8,6 +8,7 @@ export type PromoCode = {
   percent: number;
   minAmount: number;
   endsAt?: string | null;
+  kind?: string;
 };
 
 export type Product = {
