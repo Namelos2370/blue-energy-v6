@@ -9,11 +9,12 @@ import Image from 'next/image';
 
 // IMPORTATIONS
 import { Product, CartItem, PromoCode, Category, DeliveryZone, INITIAL_PRODUCTS, LOOKBOOK } from '../data/store';
-import { loadCatalogue, vkey, DEFAULT_ZONES, DEFAULT_PROMOS, supabase } from '../lib/supabase';
+import { loadCatalogue, vkey, DEFAULT_ZONES, supabase } from '../lib/supabase';
 import ProductModal from '../components/ProductModal';
 import CheckoutForm from '../components/CheckoutForm';
 import AdminDashboard from '../components/AdminDashboard';
 import ChatBot from '../components/ChatBot';
+import Referral from '../components/Referral';
 import { useChristmas, Snow, Lights, NoelHero, GiftIdeas } from '../components/Christmas';
 
 const COLOR_HEX: Record<string, string> = { Navy: '#14213d', Bordeaux: '#6d1a2b', Kaki: '#5b6340', Sauge: '#a9b8a0', Rouge: '#c8102e', Rose: '#f4b6c2', Marine: '#14285a', 'Bleu roi': '#1f4fd1', Noir: '#111111', Violet: '#7a2fb0', 'Vert forêt': '#146c3a', 'Vert pomme': '#8fd14f', Marron: '#6b3420', Blanc: '#ffffff', 'Bleu ciel': '#8ec5ea' };
@@ -27,7 +28,6 @@ export default function Home() {
   const [selectedCategory, setSelectedCategory] = useState<'all' | Category>('all');
   
   // États Promo
-  const [promoCodes, setPromoCodes] = useState<PromoCode[]>(DEFAULT_PROMOS);
   const [appliedPromo, setAppliedPromo] = useState<PromoCode | null>(null);
   const [promoInput, setPromoInput] = useState("");
   const [promoMessage, setPromoMessage] = useState("");
@@ -45,10 +45,9 @@ export default function Home() {
 
   // Catalogue + stock réels (base Supabase), repli sur le catalogue intégré si indisponible
   const reloadCatalogue = async () => {
-    const { products: p, zones: z, promos } = await loadCatalogue();
+    const { products: p, zones: z } = await loadCatalogue();
     setProducts(p);
     setZones(z);
-    setPromoCodes(promos);
   };
 
   // --- SAUVEGARDE & LOGIQUE ---
@@ -121,9 +120,15 @@ export default function Home() {
   const cartFinalTotal = cartSubTotal - discountAmount;
   const cartCount = cart.reduce((count, item) => count + item.quantity, 0);
 
-  const handleApplyPromo = () => {
+  const handleApplyPromo = async () => {
     if (!promoInput) return;
-    const found = promoCodes.find(p => p.code === promoInput.toUpperCase().trim() && (!p.endsAt || new Date(p.endsAt) > new Date()));
+    let found: PromoCode | null = null;
+    try {
+      const { data, error } = await supabase.rpc('be_check_code', { p_code: promoInput.trim(), p_phone: null });
+      if (error) throw error;
+      if (!data?.ok) { setPromoMessage(`${data?.reason ?? 'Code invalide'} ❌`); return; }
+      found = { code: data.code, percent: data.percent, minAmount: data.min_amount, endsAt: data.ends_at, kind: data.kind };
+    } catch { setPromoMessage("Impossible de vérifier le code pour le moment, réessayez."); return; }
     if (found) {
         setAppliedPromo(found);
         setPromoMessage(cartSubTotal >= found.minAmount ? `Code ${found.code} appliqué (-${found.percent}%)` : `Code ${found.code} enregistré : la réduction s'applique dès ${found.minAmount.toLocaleString()} FCFA d'achat`);
@@ -148,7 +153,7 @@ export default function Home() {
         promoCode={appliedPromo && promoOk(appliedPromo) ? appliedPromo.code : ''}
         zones={zones}
         onClose={() => setIsCheckoutOpen(false)} 
-        onSuccess={() => { setCart([]); setAppliedPromo(null); setIsCheckoutOpen(false); reloadCatalogue(); }} 
+        onSuccess={() => { setCart([]); setAppliedPromo(null); setPromoMessage(''); reloadCatalogue(); }} 
       />
 
       <AdminDashboard 
@@ -158,7 +163,6 @@ export default function Home() {
         zones={zones}
         reload={reloadCatalogue}
         views={siteViews}
-        promoCodes={promoCodes}
       />
       
       <ChatBot products={products} zones={zones} onOpenProduct={(id, color) => { const pr = products.find(x => x.id === id); if (!pr) return; if (color) setCardColor(prev => ({ ...prev, [id]: color })); setSelectedProduct(pr); }} />
@@ -207,6 +211,7 @@ export default function Home() {
               <a href="#philosophie" className="hover:text-[#0A1128] transition">L'Esprit</a>
               <a href="#collection" className="hover:text-[#0A1128] transition">Collection</a>
               <a href="#lookbook" className="hover:text-[#0A1128] transition">Lookbook</a>
+              <a href="#parrainage" className="hover:text-[#0A1128] transition">Parrainage</a>
             </div>
             <div className="flex items-center gap-4">
               <button onClick={() => setIsCartOpen(true)} className="relative p-2 hover:bg-gray-100 rounded-full transition group">
@@ -383,6 +388,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <Referral />
 
       <footer className="py-16 border-t border-gray-100 text-center bg-white relative">
         <div className="relative w-12 h-12 mx-auto mb-6 shadow-xl rounded-full overflow-hidden">
