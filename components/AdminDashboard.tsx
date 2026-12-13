@@ -166,13 +166,13 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
   }
 
   const tabBtn = (t: Tab, icon: React.ReactNode, label: string) => (
-    <button onClick={() => setActiveTab(t)} className={`flex-1 p-3 md:p-4 text-xs md:text-base font-bold flex items-center justify-center gap-2 border-b-4 transition ${activeTab === t ? 'border-[#0A1128] text-[#0A1128] bg-white' : 'border-transparent text-gray-400 hover:bg-gray-100'}`}>{icon}{label}</button>
+    <button onClick={() => setActiveTab(t)} className={`flex-1 shrink-0 whitespace-nowrap px-3 py-3 md:p-4 text-xs md:text-base font-bold flex items-center justify-center gap-2 border-b-4 transition ${activeTab === t ? 'border-[#0A1128] text-[#0A1128] bg-white' : 'border-transparent text-gray-400 hover:bg-gray-100'}`}>{icon}{label}</button>
   );
   const inp = "p-2 rounded border w-full";
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="bg-white w-full max-w-5xl rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+      <div className="bg-white w-full max-w-5xl rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90dvh]">
         <div className="bg-[#0A1128] text-white p-5 flex justify-between items-center shrink-0">
           <div className="flex items-center gap-4">
             <h2 className="text-xl md:text-2xl font-black tracking-tight">ADMIN</h2>
@@ -185,7 +185,7 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
           </div>
         </div>
 
-        <div className="flex border-b bg-gray-50">
+        <div className="flex border-b bg-gray-50 overflow-x-auto">
           {tabBtn('products', <Package size={16} />, 'Produits')}
           {tabBtn('orders', <ClipboardList size={16} />, 'Commandes')}
           {tabBtn('delivery', <Truck size={16} />, 'Livraison')}
@@ -312,14 +312,14 @@ export default function AdminDashboard({ isOpen, onClose, products, zones, reloa
               </div>
               <div className="bg-white p-3 rounded-xl border border-blue-100">
                 <h3 className="font-black mb-2">➕ Créer un code de parrainage</h3>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input value={refName} onChange={e => setRefName(e.target.value)} placeholder="Nom du parrain" className="flex-1 p-2 bg-gray-50 rounded-lg border border-gray-200 text-sm" />
-                  <input value={refPhone} onChange={e => setRefPhone(e.target.value)} type="tel" placeholder="Téléphone" className="flex-1 p-2 bg-gray-50 rounded-lg border border-gray-200 text-sm" />
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+                  <input value={refName} onChange={e => setRefName(e.target.value)} placeholder="Nom du parrain" className="w-full p-2 bg-gray-50 rounded-lg border border-gray-200 text-sm" />
+                  <input value={refPhone} onChange={e => setRefPhone(e.target.value)} type="tel" placeholder="Téléphone" className="w-full p-2 bg-gray-50 rounded-lg border border-gray-200 text-sm" />
                   <button onClick={async () => {
                     const { data, error } = await supabase.rpc('be_admin_create_referral', { p_name: refName, p_phone: refPhone });
                     if (error) return flash(error.message);
                     flash(`Code : ${data} ✓`); setRefName(""); setRefPhone(""); loadReferral();
-                  }} className="bg-blue-600 text-white text-sm font-bold px-4 py-2 rounded-lg">Créer</button>
+                  }} className="bg-blue-600 text-white text-sm font-bold px-4 py-3 rounded-lg w-full sm:w-auto">Créer</button>
                 </div>
                 <p className="text-xs text-gray-400 mt-2">Si ce numéro a déjà un code, il est simplement réaffiché.</p>
               </div>
