@@ -14,11 +14,13 @@ import ProductModal from '../components/ProductModal';
 import CheckoutForm from '../components/CheckoutForm';
 import AdminDashboard from '../components/AdminDashboard';
 import ChatBot from '../components/ChatBot';
+import { useChristmas, Snow, Lights, NoelHero, GiftIdeas } from '../components/Christmas';
 
 const COLOR_HEX: Record<string, string> = { Navy: '#14213d', Bordeaux: '#6d1a2b', Kaki: '#5b6340', Sauge: '#a9b8a0', Rouge: '#c8102e', Rose: '#f4b6c2', Marine: '#14285a', 'Bleu roi': '#1f4fd1', Noir: '#111111', Violet: '#7a2fb0', 'Vert forêt': '#146c3a', 'Vert pomme': '#8fd14f', Marron: '#6b3420', Blanc: '#ffffff', 'Bleu ciel': '#8ec5ea' };
 
 export default function Home() {
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  const noel = useChristmas();
   const [zones, setZones] = useState<DeliveryZone[]>(DEFAULT_ZONES);
   const [cardColor, setCardColor] = useState<Record<number, string>>({});
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -155,12 +157,14 @@ export default function Home() {
       
       <ChatBot products={products} zones={zones} onOpenProduct={(id, color) => { const pr = products.find(x => x.id === id); if (!pr) return; if (color) setCardColor(prev => ({ ...prev, [id]: color })); setSelectedProduct(pr); }} />
 
-      <div className="fixed top-0 left-0 w-full h-8 bg-[#0A1128] text-white z-[60] flex items-center overflow-hidden border-b border-white/10">
+      {noel && <><Snow /><Lights /></>}
+      <div className={`fixed top-0 left-0 w-full h-8 ${noel ? 'bg-red-700' : 'bg-[#0A1128]'} text-white z-[60] flex items-center overflow-hidden border-b border-white/10`}>
           <div className="flex whitespace-nowrap text-xs font-bold uppercase tracking-widest animate-marquee">
               {[0, 1].map(k => (
                 <div key={k} className="flex shrink-0 items-center" aria-hidden={k === 1}>
                   {[0, 1, 2].map(j => (
                     <React.Fragment key={j}>
+                      {noel && <><span className="px-8">🎄 Joyeuses fêtes de fin d'année</span><span>•</span></>}
                       <span className="px-8">⚡ Profitez de 10% de réduction dès 25.000fr d'achat</span>
                       <span>•</span>
                       <span className="px-8">🚚 Livraison gratuite pour les commandes de plus de 20.000fr</span>
@@ -276,6 +280,7 @@ export default function Home() {
 
       <section className="pt-48 pb-16 px-4 text-center max-w-5xl mx-auto relative">
          <div className="absolute top-20 left-1/2 -translate-x-1/2 w-[500px] h-[500px] bg-blue-100 rounded-full blur-[100px] -z-10 opacity-50"></div>
+         {noel && <NoelHero />}
          <div className="inline-flex items-center gap-2 bg-white border border-blue-100 px-4 py-1.5 rounded-full mb-8 shadow-sm animate-in fade-in slide-in-from-bottom-4 duration-700"><span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse"></span><span className="text-xs font-bold text-blue-900 tracking-widest uppercase">Collection Vision 2026</span></div>
          <h1 className="text-5xl md:text-8xl font-black mb-6 leading-[1.1] tracking-tighter text-[#0A1128] animate-in fade-in zoom-in duration-1000">ELEVATE <br/> <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-800 to-blue-500">YOUR STANDARD</span></h1>
          <p className="text-gray-500 text-lg mb-10 max-w-xl mx-auto leading-relaxed font-medium">Blue Energy redéfinit l'essentiel. Coupes oversize, matières lourdes (200gsm+). Le luxe n'a jamais été aussi simple.</p>
@@ -305,6 +310,8 @@ export default function Home() {
            </div>
          </div>
       </section>
+
+      {noel && <GiftIdeas products={products} onOpen={(p) => setSelectedProduct(p)} />}
 
       <section id="collection" className="py-24 px-4 max-w-7xl mx-auto">
         <div className="text-center mb-12"><h2 className="text-4xl font-black mb-2 tracking-tight text-[#0A1128]">LES ESSENTIELS 2026</h2><p className="text-gray-400 font-medium">Les pièces maîtresses pour refaire votre garde-robe.</p></div>
