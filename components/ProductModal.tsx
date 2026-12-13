@@ -1,6 +1,6 @@
 "use client";
 import React, { useRef, useState } from 'react';
-import { X, ShoppingBag, Ruler, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, ShoppingBag, Ruler, ChevronLeft, ChevronRight, Share2 } from 'lucide-react';
 import Image from 'next/image';
 import { Product } from '../data/store';
 
@@ -38,6 +38,17 @@ export default function ProductModal({ product, isOpen, onClose, onAddToCart, in
   const avail = (c: string, sz: string) => (getAvailable ? getAvailable(product, c, sz) : product.stock);
   const colorSoldOut = (c: string) => product.sizes.every((sz) => avail(c, sz) <= 0);
   const selectedAvail = color && size ? avail(color, size) : null;
+
+  const [shared, setShared] = useState(false);
+  const handleShare = async () => {
+    const url = `${window.location.origin}/produit/${product.id}`;
+    const text = `${product.title} — ${product.price.toLocaleString('fr-FR')} FCFA | Blue Energy`;
+    try {
+      if (navigator.share) { await navigator.share({ title: product.title, text, url }); return; }
+      await navigator.clipboard.writeText(url);
+      setShared(true); setTimeout(() => setShared(false), 2000);
+    } catch { /* partage annulé */ }
+  };
 
   const handleAdd = () => {
     if (!size) return alert("Veuillez choisir une taille");
@@ -157,6 +168,8 @@ export default function ProductModal({ product, isOpen, onClose, onAddToCart, in
               {selectedAvail <= 0 ? 'Rupture de stock pour cette combinaison' : selectedAvail <= 3 ? `Plus que ${selectedAvail} en stock` : 'En stock'}
             </p>
           )}
+
+          <button type="button" onClick={handleShare} className="mb-3 inline-flex items-center gap-2 text-sm font-bold text-gray-500 hover:text-[#0A1128] transition"><Share2 size={16} /> {shared ? 'Lien copié ✓' : 'Partager cet article'}</button>
 
           {/* Bouton Action */}
           <button 
